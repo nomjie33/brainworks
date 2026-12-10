@@ -17,6 +17,8 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/domain/**"],
+      // 04-milestones.md: domain folder has ≥ 95% line coverage.
+      thresholds: { lines: 95 },
     },
   },
 });
