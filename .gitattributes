@@ -1,0 +1,7 @@
+# Keep LF line endings in the working tree on every OS, so `npm run format:check`
+# (Prettier expects LF) passes on Windows as it does in CI.
+* text=auto eol=lf
+
+*.ico binary
+*.png binary
+*.jpg binary
