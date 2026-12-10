@@ -24,6 +24,11 @@ npm run dev                     # http://localhost:3000, health check at /api/he
 | `npm run test:unit` | Vitest unit tests |
 | `npm run test:integration` | Vitest integration tests (needs `DATABASE_URL`) |
 | `npm run test:e2e` | Playwright (starts the dev server, or set `PLAYWRIGHT_BASE_URL`) |
+| `node scripts/smoke-health.mjs <url>` | Release smoke check: fails unless `/api/health` reports app and database ok |
+
+## Releases
+
+CI, preview E2E, the production smoke check, branch protection, configuration and rollback steps are in `07-delivery-and-release.md`.
 
 ## Layers
 
