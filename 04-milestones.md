@@ -1,6 +1,6 @@
 # 04: Sprint Milestones
 
-Four sprints of two weeks (10 working days each), 8 weeks in total. Each sprint ends with a tested, production-deployed increment. Requirement IDs (FR-, BR-) refer to `02-requirements-and-business-rules.md`.
+Four sprints of two weeks (10 working days each), 8 weeks in total. Each sprint ends with a tested, production-deployed increment. Requirement IDs (FR-, BR-) refer to `02-requirements-and-business-rules.md`, including the acceptance examples (AT-). Client answers and open questions (Q-) are in `05-open-questions.md`.
 
 ## Team and roles
 
@@ -54,7 +54,7 @@ Sprint-level rule: an item that fails a gate at sprint end is not released. It r
 
 Goal: an empty but real app that deploys itself safely, with the riskiest business logic built first and proven by tests, and the first half of the enrollment form on screen.
 
-Blocking questions to resolve in week 1: Q5 (shortened last session), Q14 (time zone and operating hours), Q22 (tutor and subject list), Q23 (domain name and DNS access for email, needed in Sprint 2).
+Needed in week 1: client answers to Q26, Q27 and Q29, the tutor and offering list (Q22), and the domain name and DNS access for email (Q23, used in Sprint 2).
 
 ### DQ: DevOps + QA
 
@@ -81,7 +81,7 @@ Testable outcomes:
 Build:
 - `domain/schedule/validate.ts` (BR-1 to BR-7) returning typed errors with user-facing messages.
 - `domain/schedule/generate.ts` (BR-8), taking `now`, time zone, slots, cadence, start date, hours.
-- `domain/sessions/status.ts` (BR-10 to BR-13) and `domain/hours/ledger.ts` (BR-14 to BR-17); built now because they are pure functions and cheap to test, used from Sprint 3.
+- `domain/sessions/status.ts` (BR-10 to BR-13) and `domain/hours/ledger.ts` (BR-14 to BR-17, BR-22); built now because they are pure functions and cheap to test, used from Sprint 3.
 - Zod schema for the enrollment payload in `src/schemas`; shared by browser and server.
 - `POST /api/public/enrollments/preview`.
 
@@ -92,7 +92,9 @@ Testable outcomes:
 - [ ] Start date mid-week skips earlier slots in that week.
 - [ ] Generated times are correct across a daylight-saving change for a DST time zone (test uses a DST zone even if the center's doesn't observe DST).
 - [ ] Session status: 1 minute before start = UPCOMING, at start = ONGOING, at end = COMPLETED (boundary tests with injected `now`).
-- [ ] Ledger: purchased 10, 3 completed, 1 cancelled, 4 future → completed 3, scheduled 4, unscheduled 3.
+- [ ] Ledger: purchased 10, 3 completed, 1 cancelled before its start, 4 future (1 h each) → completed 3, scheduled 4, unscheduled 3.
+- [ ] Late-cancellation charge matches AT-05 to AT-09; a booking beyond the balance is rejected (AT-01, AT-02).
+- [ ] Operating hours are 06:00–24:00 (AT-17).
 - [ ] Domain folder has ≥ 95% line coverage.
 - [ ] Preview endpoint returns the same result as the domain function for the same input.
 
@@ -100,7 +102,7 @@ Testable outcomes:
 
 Build:
 - Prisma schema from `03-data-model-and-api.md` and first migration (days 1–3, since everyone depends on it).
-- `seed.ts`: 1 admin, 4 tutors (1 inactive), offerings grouped as Subjects / CET / HSET, settings (time zone, operating hours, payment instructions).
+- `seed.ts`: 1 admin, 4 tutors (1 inactive), offering categories (Subjects / CET / HSET / General) with offerings and rates, 2 branches with capacity, settings (time zone, operating hours, payment instructions).
 - Repositories + services for tutors and offerings.
 - `GET /api/public/tutors`, `GET /api/public/offerings`.
 - Auth.js magic-link skeleton: user table, session handling, `requireRole()` helper (full login flow completes in Sprint 2).
@@ -108,7 +110,7 @@ Build:
 Testable outcomes:
 - [ ] `prisma migrate deploy` runs cleanly on an empty database and on the preview branch.
 - [ ] `/api/public/tutors` returns only the 3 active tutors, sorted by name, with no email or phone fields.
-- [ ] `/api/public/offerings` returns offerings grouped by category (SUBJECT, CET, HSET) and excludes inactive ones.
+- [ ] `/api/public/offerings` returns offerings grouped by category with rates and excludes inactive ones.
 - [ ] Integration test: inserting two `EmailLog` rows with the same `(enrollmentId, type)` fails (once-only email guarantee).
 - [ ] `requireRole()` unit tests: anonymous → 401, wrong role → 403, correct role passes.
 
@@ -118,15 +120,15 @@ Build (against MSW mocks until BE2's endpoints are on `main`):
 - App shell: layout, design tokens, responsive navigation for public / tutor / admin areas.
 - Wizard shell with progress indicator and Back/Next; state kept across steps.
 - Step 1 Details (FR-S1): guardian fields required when "student is under 18" is ticked; consent checkbox.
-- Step 2 Program (FR-S2) with grouped select; Preferred tutor dropdown with "No preference" default (FR-S3).
-- Reusable **slot editor** component (day, start, end in 30-minute steps; add/remove rows), with Storybook or a test page. It is reused in Sprint 2 (enrollment form) and Sprint 4 (tutor schedule editor).
+- Step 2 Program (FR-S2) with grouped multi-select; Preferred tutor dropdown with "No preference" default (FR-S3).
+- Reusable **slot editor** component (day, start, end in 30-minute steps; add/remove rows; weekly or every-other-week repeat control modeled on Google Calendar), with Storybook or a test page. It is reused in Sprint 2 (enrollment form) and Sprint 4 (tutor schedule editor).
 
 Testable outcomes (E2E written with DQ):
 - [ ] Cannot leave Step 1 with empty required fields; each error appears next to its field.
 - [ ] Ticking "under 18" makes guardian fields required; unticking removes the requirement.
 - [ ] Invalid email and phone formats are rejected.
 - [ ] The tutor dropdown lists the seeded active tutors plus "No preference"; the inactive tutor is absent.
-- [ ] The program list shows Subjects, CET and HSET groups.
+- [ ] The program list shows Subjects, CET, HSET and General groups, and more than one offering can be selected.
 - [ ] Going Back from Step 2 to Step 1 keeps entered data.
 - [ ] Axe accessibility scan of steps 1–2 reports no serious violations.
 - [ ] Slot editor component tests: 30-minute steps only, add/remove rows, end must be after start.
@@ -141,7 +143,7 @@ Production contains: health check, placeholder landing page, migrated and seeded
 
 Goal: a family can submit a complete enrollment and receive email E1; center staff can log in and confirm payment; the backend for tutors to see and accept students exists.
 
-Needs resolved: Q23 (sending domain verified in week 3), Q12 (payment-confirmed email E2), Q2 (pool shows only paid students), Q20 (show rate and amount due).
+Needs resolved: Q23 (sending domain verified in week 3).
 
 ### DQ: DevOps + QA
 
@@ -161,18 +163,18 @@ Testable outcomes:
 ### BE1: Enrollment and scheduling
 
 Build:
-- `POST /api/public/enrollments`: re-validates on the server, creates Student, Enrollment, RequestedSlots and RecurringSlots in one transaction, generates the reference code (FR-S7).
-- Resend client wrapped by `sendEmail()` writing `EmailLog` (QUEUED → SENT/FAILED); React Email template E1 (BR-19); optional E2 template.
+- `POST /api/public/enrollments`: re-validates on the server, creates Student, Enrollment, EnrollmentOfferings, RequestedSlots and RecurringSlots in one transaction, generates the reference code (FR-S7).
+- Resend client wrapped by `sendEmail()` writing `EmailLog` (QUEUED → SENT/FAILED); React Email templates E1 (BR-19) and E2 (BR-24).
 - Turnstile on submit, honeypot field, Upstash rate limit (e.g. 5 submissions per IP per hour).
-- `POST /api/tutor/students/:enrollmentId/accept`: atomic assignment plus session generation in one transaction, using `generate.ts` (FR-T6, FR-T7).
+- `POST /api/tutor/students/:enrollmentId/accept`: atomic assignment plus session generation in one transaction, using `generate.ts` (FR-T6, FR-T7). Branch capacity is enforced here once branch management lands in Sprint 4 (BR-23).
 
 Testable outcomes:
 - [ ] Integration: a POST that bypasses the UI with an invalid schedule gets `422` and nothing is written to the database.
-- [ ] Integration: a valid POST creates exactly 1 enrollment with status SUBMITTED and the requested slots stored unchanged.
+- [ ] Integration: a valid POST creates exactly 1 enrollment with status SUBMITTED and the requested slots stored unchanged; several offerings share one balance and the rate is stored (AT-10, AT-11).
 - [ ] Reference codes are unique across 10,000 generated codes (unit test).
 - [ ] Integration (Resend mocked): submitting creates one SENT `EmailLog` of type ENROLLMENT_RECEIVED addressed to student and guardian.
 - [ ] If Resend fails, the enrollment is still saved, the log is FAILED, and the user still sees the success page.
-- [ ] Template snapshot test: E1 contains reference code, program, hours, schedule and payment instructions.
+- [ ] Template snapshot test: E1 contains reference code, offerings, hours, schedule and payment instructions.
 - [ ] Submission with the honeypot filled or without a valid Turnstile token returns `400` and stores nothing.
 - [ ] Integration: after Accept, generated sessions match exactly what `generate.ts` produced (count, times, total hours = purchased).
 - [ ] Race condition: two tutors accept the same student concurrently (`Promise.all` in the test) → exactly one `200` and one `409`; sessions generated exactly once.
@@ -182,7 +184,7 @@ Testable outcomes:
 Build:
 - Auth.js magic-link login completed; `middleware.ts` protecting `/tutor/*` and `/admin/*`.
 - Audit-log service (who, when, what, before/after) used by all later write actions.
-- Admin APIs: enrollments list with status filter and search (FR-A1); confirm payment with optional E2 (FR-A2); tutor and offering CRUD with deactivate (FR-A3); settings and payment instructions (FR-A5).
+- Admin APIs: enrollments list with status filter and search (FR-A1); confirm payment, which sends E2 (FR-A2); tutor, category and offering CRUD with deactivate (FR-A3); settings, payment instructions and rates (FR-A5, FR-A7).
 - `GET /api/tutor/pool` returning "requested you" and "other" lists (FR-T1 to FR-T3), with no contact details.
 
 Testable outcomes:
@@ -194,16 +196,16 @@ Testable outcomes:
 - [ ] Pool seed: 2 paid students prefer Tutor A, 1 paid prefers Tutor B, 2 paid have no preference, 1 unpaid prefers Tutor A.
   - Tutor A gets 2 in "requested" and 3 in "other" (one flagged as preferring Tutor B).
   - Tutor C gets an empty "requested" list and 5 in "other".
-  - Nobody receives the unpaid student (Q2 default).
+  - Nobody receives the unpaid student.
 - [ ] Assigned and cancelled enrollments never appear in the pool.
 - [ ] The pool response contains no contact details.
 
 ### FE: Front-end
 
 Build:
-- Step 3 Schedule (FR-S4): hours input, start date, cadence, slot editor from Sprint 1.
+- Step 3 Schedule (FR-S4, FR-S9): hours input, start date, cadence, slot editor from Sprint 1, online or in person with branch choice. "Full" marking is switched on in Sprint 4.
 - Live validation using the shared domain code, plus the preview panel (FR-S5): weekly total vs purchased, session count, first/last dates, shortened-last-session note.
-- Step 4 Review + payment instructions (FR-S6); Turnstile widget and honeypot; success page with reference code; error and rate-limit states.
+- Step 4 Review with hourly rate, amount due and payment instructions (FR-S6); Turnstile widget and honeypot; success page with reference code; error and rate-limit states.
 - Login page (magic link request and "check your email" state).
 - Admin: enrollments list with filter and search, confirm-payment dialog.
 
@@ -240,15 +242,15 @@ Testable outcomes (the E2E halves of the outcomes below), plus:
 ### BE1: Enrollment and scheduling
 
 Build:
-- `GET /api/tutor/students` (My students, FR-T9) with ledger summary per student (purchased / completed / scheduled / unscheduled / over-by) and next session.
+- `GET /api/tutor/students` (My students, FR-T9) with ledger summary per student (purchased / completed / late charges / scheduled / unscheduled) and next session.
 - `GET /api/tutor/students/:id` detail, restricted to the tutor's own students (and to pool students for the detail dialog, returning contact details only in the detail response).
-- `PUT /api/tutor/students/:id/schedule` (FR-T10): cancels future GENERATED sessions from the effective date, regenerates using remaining hours, leaves past sessions and make-ups untouched, audit log with before/after.
+- `PUT /api/tutor/students/:id/schedule` (FR-T10): cancels future GENERATED sessions from the effective date, regenerates using remaining hours, rejects a load above the available hours (BR-17), leaves past sessions and make-ups untouched, audit log with before/after.
 - Auto-COMPLETED enrollment status (BR-18).
 
 Testable outcomes:
 - [ ] Student with 10 h, 4 completed: change Mon/Wed to Tue/Thu effective next week → remaining 6 h regenerated on Tue/Thu; the 4 completed sessions unchanged.
 - [ ] A make-up session scheduled after the effective date survives the regeneration, and regenerated sessions account for its hours.
-- [ ] A new schedule whose weekly load exceeds remaining hours returns a warning but can still be saved (tutors aren't blocked by BR-5).
+- [ ] A new schedule whose weekly load exceeds the available hours is rejected with `INSUFFICIENT_HOURS` and the old schedule is unchanged (AT-04).
 - [ ] The original requested slots remain unchanged in the database.
 - [ ] Tutor B gets `404` when requesting Tutor A's student detail.
 - [ ] An enrollment whose completed hours equal purchased hours with no future sessions shows as COMPLETED.
@@ -257,19 +259,19 @@ Testable outcomes:
 
 Build:
 - `GET /api/tutor/sessions?weekStart=` (FR-T11), scoped to the logged-in tutor.
-- `DELETE /api/tutor/sessions/:id`: soft cancel with reason and audit log (FR-T12); `includeCancelled` option (FR-T14).
-- `POST /api/tutor/sessions`: add make-up / extra session with validation and over-hours flag (FR-T13, BR-17). Built now; its UI ships in Sprint 4.
+- `DELETE /api/tutor/sessions/:id`: soft cancel with reason, late-cancellation charge (BR-22) and audit log (FR-T12); `includeCancelled` option (FR-T14).
+- `POST /api/tutor/sessions`: add make-up / extra session with validation; rejects anything beyond the available hours (FR-T13, BR-17). Built now; its UI ships in Sprint 4.
 - Ledger integration so cancel and add update balances (BR-14 to BR-16).
 
 Testable outcomes:
 - [ ] A tutor never receives another tutor's sessions.
-- [ ] A completed (past) session and an ongoing session can both be cancelled.
+- [ ] A completed (past) session and an ongoing session can both be cancelled; charges match AT-06 to AT-09.
 - [ ] Ledger: student with 10 h, cancel one 1 h future session → scheduled −1, unscheduled +1, completed unchanged.
 - [ ] Ledger: a past session left on the calendar counts toward completed hours.
 - [ ] Cancelling an already cancelled session returns `409`; another tutor's session returns `404`.
 - [ ] Audit-log row records who cancelled, when, and the reason.
 - [ ] Add session: end before start, outside operating hours, or a student not assigned to this tutor are rejected (`422` / `404`).
-- [ ] Adding a 1 h make-up uses 1 h of unscheduled balance; adding beyond purchased hours is allowed and returns "over by 1 h".
+- [ ] Adding a 1 h make-up uses 1 h of unscheduled balance; adding beyond the available hours is rejected with `INSUFFICIENT_HOURS`, also under concurrent requests (AT-01 to AT-03).
 - [ ] An added session in the past is returned as Completed.
 
 ### FE: Front-end
@@ -277,14 +279,14 @@ Testable outcomes:
 Build:
 - Pool page with "Requested you" and "Other students" rows, cards per FR-T4, "Prefers: name" badge, empty states, responsive grid (horizontal scroll rows on phone).
 - Student detail dialog (FR-T5): schedule list, mini week grid, contact details, Accept button, "just accepted by another tutor" handling (FR-T6).
-- My students list with ledger summary (FR-T9) and "Over by X h" warning.
+- My students list with ledger summary (FR-T9) and a clear "No hours left" state.
 - Weekly calendar (FR-T11): FullCalendar week view in the center's time zone, previous/next/today, legend, status colors with labels and icons, 60 s refresh, overlapping sessions side by side, phone day view.
-- Session dialog with Cancel (confirmation + optional reason) and "Show cancelled" toggle (FR-T12, FR-T14).
+- Session dialog with Cancel (confirmation showing the hours to be charged; reason required for ended sessions) and "Show cancelled" toggle (FR-T12, FR-T14).
 
 Testable outcomes (E2E with DQ, clock fixed with `page.clock`):
 - [ ] Tutor A opens a card, sees guardian phone and email and the requested schedule, clicks Accept; the card disappears and the student appears in My students.
 - [ ] Tutor B no longer sees the accepted student in the pool; accepting a just-taken student shows the "accepted by another tutor" message.
-- [ ] Each card shows name, grade, program, hours, weekly pattern and start date.
+- [ ] Each card shows name, grade, offerings, delivery, hours, weekly pattern and start date.
 - [ ] Accepting a student whose schedule overlaps an existing student's sessions succeeds and both are visible side by side (FR-T8).
 - [ ] With the clock set to Wednesday 16:30, Wednesday's 16:00–17:00 session shows "LIVE" in amber, Monday's sessions show "Completed" in green, Friday's show blue.
 - [ ] Advancing the clock to 17:01 changes the Wednesday session to Completed within 60 s, without reloading.
@@ -302,7 +304,7 @@ Production with `FLAG_TUTOR_PORTAL=true`: pool, accept, My students, calendar an
 
 Goal: feature complete by the middle of week 8's first half (day 6 of the sprint); the remaining days go to hardening, UAT with the client and launch.
 
-Needs resolved: Q24 (tutor contact details in E3), Q25 (admin users and support), Q16 (release a student back to the pool).
+Needs resolved: names of the admin users (Q25); Q26 and Q30 must be answered before branch capacity is built.
 
 ### DQ: DevOps + QA
 
@@ -318,7 +320,7 @@ Testable outcomes:
 - [ ] Lighthouse on enrollment form (mobile): Accessibility ≥ 95, Performance ≥ 85.
 - [ ] Database restore to a new branch succeeds and the app runs against it. *manual*
 - [ ] Vercel dashboard shows the cron firing hourly in production. *manual*
-- [ ] UAT scripts signed off by the client: (1) family enrolls and receives E1; (2) admin confirms payment; (3) preferred tutor sees the student first and accepts; (4) tutor cancels one session and adds a make-up; (5) tutor edits the schedule; (6) E3 arrives after the 3-day mark (simulated by back-dating payment on preview). *manual*
+- [ ] UAT scripts signed off by the client: (1) family enrolls and receives E1; (2) admin confirms payment; (3) preferred tutor sees the student first and accepts; (4) tutor cancels one session and adds a make-up, and a booking at a full branch is refused; (5) tutor edits the schedule; (6) E3 arrives after the 3-day mark (simulated by back-dating payment on preview). *manual*
 - [ ] All feature flags on in production; enrollment link shared on the center's channels.
 
 ### BE1: Enrollment and scheduling
@@ -341,7 +343,8 @@ Testable outcomes (cron service called directly with an injected `now`):
 ### BE2: Platform and tutor portal
 
 Build:
-- Admin cancel enrollment and release student back to the pool, cancelling future sessions (FR-A4, Q16), with audit log.
+- Admin cancel enrollment and release student back to the pool, cancelling sessions that haven't started; tutor release requests (FR-A4, FR-T15), with audit log.
+- Branch management and capacity enforcement on accept, add and schedule edit (FR-A6, BR-23).
 - Security pass: role and ownership checks on every tutor/admin endpoint, security headers, rate limits on login.
 - Performance work on pool, calendar and list queries (indexes, pagination).
 - Data-retention job design (Q18) documented; production configuration review.
@@ -351,20 +354,21 @@ Testable outcomes:
 - [ ] Admin cancels an unpaid enrollment; it disappears from the pool and public lists.
 - [ ] Pool, calendar and admin list queries stay under 300 ms server time on the performance seed.
 - [ ] Login link requests are rate limited.
+- [ ] Branch capacity matches AT-12 to AT-16.
 
 ### FE: Front-end
 
 Build:
-- "Add session" button and click-on-empty-slot to pre-fill (FR-T13): form with date, start, end, student, lesson (pre-filled, editable), type Make-up or Extra; dashed border and tag; over-hours warning.
-- Schedule editor on the student detail page (FR-T10) reusing the slot editor, with "Effective from" date and warning when needed hours exceed remaining.
-- Admin management pages: tutors, offerings, settings and payment instructions (FR-A3, FR-A5); "Release student" and "Cancel enrollment" actions (FR-A4); "Tutor email sent at…" display.
+- "Add session" button and click-on-empty-slot to pre-fill (FR-T13): form with date, start, end, student, lesson (pre-filled, editable), type Make-up or Extra, online or branch; dashed border and tag; "not enough paid hours" and "branch full" errors.
+- Schedule editor on the student detail page (FR-T10) reusing the slot editor, with "Effective from" date; saving is blocked when needed hours exceed those available.
+- Admin management pages: tutors, offerings and rates, branches, settings and payment instructions (FR-A3, FR-A5 to FR-A7); tutor release request and admin approval (FR-T15); "Full" marking on the enrollment form (FR-S9); "Release student" and "Cancel enrollment" actions (FR-A4); "Tutor email sent at…" display.
 - Past students tab; accessibility and responsive polish from UAT feedback.
 - One-page user guides: tutors (pool, accept, calendar, cancel, add) and admin (confirm payment, manage tutors).
 
 Testable outcomes (E2E with DQ):
 - [ ] Clicking empty Thursday 15:00 opens the form pre-filled with Thursday 15:00–16:00; saving shows a dashed "Make-up" session there.
 - [ ] The added session can be cancelled, which restores the balance.
-- [ ] A student shows "Over by 1 h" in My students and the admin list after an over-hours add.
+- [ ] Adding a session beyond the available hours shows the "family must pay for more hours" message and nothing is added.
 - [ ] The calendar reflects the new schedule immediately after saving a schedule edit.
 - [ ] Admin deactivates a tutor from the UI; the tutor disappears from the public dropdown.
 - [ ] Completed enrollments appear in "Past students".
