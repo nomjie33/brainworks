@@ -1,0 +1,33 @@
+name: Production smoke check
+
+# Runs after Vercel reports a successful production deployment, or manually against any URL.
+# deployment_status workflows run from the default branch, so this is active once merged to main.
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Base URL to check, e.g. https://brainworks.example.com"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Health smoke check
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deployment_status.state == 'success' &&
+       github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: GET /api/health
+        env:
+          TARGET_URL: ${{ github.event.inputs.url || github.event.deployment_status.environment_url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: node scripts/smoke-health.mjs "$TARGET_URL"
