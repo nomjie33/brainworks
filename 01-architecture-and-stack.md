@@ -157,7 +157,7 @@ tutoring-enrollment/
 │   │   ├── schedule/validate.ts   # weekly load vs purchased hours, slot rules
 │   │   ├── schedule/generate.ts   # slots + start date + hours -> session list
 │   │   ├── sessions/status.ts     # UPCOMING | ONGOING | COMPLETED | CANCELLED
-│   │   └── hours/ledger.ts        # purchased, completed, scheduled, unscheduled, overage
+│   │   └── hours/ledger.ts        # purchased, completed, late charges, scheduled, unscheduled
 │   ├── server/
 │   │   ├── services/              # enrollment, payment, pool, session, schedule, notification
 │   │   ├── repositories/          # one per aggregate, Prisma only here

@@ -13,7 +13,21 @@ Client: Tutoring center
 | `02-requirements-and-business-rules.md` | Functional requirements per role, the hours/schedule validation rules, session status and hours accounting |
 | `03-data-model-and-api.md` | Database schema, internal API endpoints, external services, email catalogue |
 | `04-milestones.md` | Sprint milestones (4 bi-weekly sprints, 4 roles) with testable outcomes and the test-then-deploy pipeline every sprint goes through |
-| `05-open-questions.md` | Items the brief leaves unclear, each with a proposed default so work isn't blocked |
+| `05-open-questions.md` | The client's answers, where each one is reflected, and questions still open |
+| `06-kanban-backlog.md` | Workspace audit, reusable Kanban/QA checklist, and remaining implementation tickets |
+
+## Product rules at a glance
+
+Full wording is in `02-requirements-and-business-rules.md`.
+
+- Only paid enrollments reach the tutor pool; any tutor can accept, first come first served.
+- Sessions can never use more than the paid hours.
+- Cancelled hours are returned and rescheduled manually. Once a session has run 30 minutes, the elapsed time is charged.
+- One enrollment can cover several offerings, including homework help.
+- Sessions are online or at a branch. Admin manages branches and capacity.
+- The center is open every day, 06:00–24:00, UTC+8.
+- Only admin can release a student from a tutor; tutors can request it.
+- Families have no accounts. Emails: request received, payment received, and tutor assigned (3 days after payment).
 
 ## Key decisions at a glance
 
@@ -36,7 +50,7 @@ Client: Tutoring center
 
 1. Student / parent (public, no login): submits an enrollment request.
 2. Tutor (logged in): browses unassigned students, accepts them, manages their weekly schedule.
-3. Admin / center staff (logged in): an added role, not in the brief. Payment is manual, so someone at the center has to mark an enrollment as paid; that event starts the 3-day email clock. Admin also manages the tutor list and the subject list. See open question Q1.
+3. Admin / center staff (logged in): an added role, not in the brief. Payment is manual, so someone at the center has to mark an enrollment as paid; that event starts the 3-day email clock. Admin also manages tutors, offerings and rates, branches and capacity, and center settings.
 
 ## System overview
 
@@ -66,6 +80,6 @@ stateDiagram-v2
 
 ## Scope
 
-In scope for v1: everything in the brief, plus the minimal admin screens needed to record payment and manage tutors/subjects.
+In scope for v1: everything in the brief, plus the admin screens needed to record payment and manage tutors, offerings, rates and branches.
 
 Out of scope for v1 (candidates for later): online payment, invoices, student logins, automatic conflict resolution between overlapping students, SMS notifications, reporting dashboards, payroll for tutors.

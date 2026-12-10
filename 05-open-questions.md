@@ -1,6 +1,38 @@
 # 05: Open Questions and Assumptions
 
-These are points the brief leaves unclear. Each has a proposed default so development isn't blocked; the plan is built on these defaults. "Needed by" is the sprint that depends on the answer. Changing a default after that sprint is still possible but costs rework.
+These are points the brief left unclear. The client has answered Q1–Q25, and **where an answer differs from the "Proposed default" column, the answer wins**. Q26–Q30 at the bottom are still open. "Needed by" is the sprint that depends on the answer.
+
+## Answers at a glance
+
+What was decided and where it is written up. FR/BR numbers are in `02-requirements-and-business-rules.md`.
+
+| # | Decision | Reflected in |
+|---|---|---|
+| Q1 | Admin confirms manual payments | FR-A2 |
+| Q2 | Only paid requests appear in the tutor pool | FR-T1 |
+| Q3 | If unassigned at day 3, alert admin; email the family once a tutor accepts | BR-20, BR-21 |
+| Q4 | 3 calendar days | BR-20 |
+| Q5 | A shortened last session is fine; tell the family | BR-8, FR-S5 |
+| Q6 | Any tutor can accept, first come first served | FR-T3 |
+| Q7 | **Changed:** no going over paid hours | BR-17 |
+| Q8 | **Changed:** hours return, rescheduling is manual, time is charged once a session has run 30 minutes | BR-16, BR-22 |
+| Q9 | Weekly and every other week, flexible, Google Calendar-style repeat control | FR-S4 |
+| Q10 | No student accounts; schedules agreed directly with the family | Section 1 |
+| Q11 | No emails for cancelled, added or rescheduled sessions | BR-24 |
+| Q12 | Send a "Payment received" email (E2) | BR-24 |
+| Q13 | **Changed:** one enrollment can cover several offerings, including homework help | FR-S2 |
+| Q14 | **Changed:** UTC+8, open every day 06:00–24:00 | BR-3 |
+| Q15 | **Changed:** online or in person, admin-managed branches with capacity | FR-S9, FR-A6, BR-23 |
+| Q16 | Only admin releases a student; tutors can request it | FR-A4, FR-T15 |
+| Q17 | More hours means a new enrollment; top-up is post-launch | BR-17 |
+| Q18 | Consent checkbox; anonymise 2 years after the last session | Non-functional requirements |
+| Q19 | Guardian details required under 18 | FR-S1 |
+| Q20 | Form shows hourly rate and amount due; admin edits rates | FR-S6, FR-A7 |
+| Q21 | Cancelling is allowed at any time and audit-logged | FR-T12 |
+| Q22 | Admin can add tutors, offerings and exam-prep types (CET: college entrance; HSET: high-school entrance) | FR-A3 |
+| Q23 | Domain and sending address to be provided when needed | `04-milestones.md`, Sprints 1–2 |
+| Q24 | Tutor name and center contacts; tutor phone, email or Facebook only if opted in | FR-S8 |
+| Q25 | 1–2 center staff as admins | Section 7 |
 
 ## Payments and the enrollment flow
 
@@ -121,4 +153,30 @@ Answer: to be provided when needed
 | Q25 | Who will be the admin users, and who supports the system after launch? | Accounts and handover. | 1–2 center staff as admins; a maintenance arrangement agreed separately. | Sprint 4 |
 
 Answer: continue with default answer.
+
+## Still open: needs client approval
+
+These came up while applying the answers. The docs currently follow the recommendation. Keep the affected tickets `Blocked` until each is answered.
+
+| # | Question | Why it matters | Proposed default | Needed by |
+|---|---|---|---|---|
+| Q26 | What does branch capacity count? | Decides when a location is "full". | The number of in-person sessions running at the same moment at that branch. Online sessions don't count. (BW-003, BW-020, BW-022) | Sprint 1 |
+
+Answer:
+
+| Q27 | Once a session has run 30 minutes, exactly how much is charged on cancellation? | Changes the hours a family loses. | Elapsed time rounded down to 30-minute blocks: 30–59 min = 0.5 h, 60–89 min = 1 h. (BW-004, BW-015, BW-016) | Sprint 1 |
+
+Answer:
+
+| Q28 | What is charged if a session is cancelled after it has already ended? | A tutor would get more hours back by cancelling after the end than during the session. | Treat it as a correction (the session didn't happen): all hours returned, reason required. (BW-016, BW-017) | Sprint 3 |
+
+Answer:
+
+| Q29 | What is the rate when one enrollment covers offerings with different rates? | Changes the amount due. | The highest rate among the selected offerings applies to all hours. (BW-003, BW-006, BW-009) | Sprint 1 |
+
+Answer:
+
+| Q30 | Does a request that no tutor has accepted yet hold a place at a branch? | Decides when a branch fills up. | No. The form blocks times that are already full, but a place is only taken when sessions are created. (BW-006, BW-013, BW-020) | Sprint 2 |
+
+Answer:
 
