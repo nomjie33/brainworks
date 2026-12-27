@@ -9,7 +9,7 @@ export async function migrate(client, seed = false) {
       "CREATE TABLE IF NOT EXISTS schema_versions (name text primary key, checksum text not null, applied_at timestamptz default now())",
     );
     for (const name of (await readdir(dir)).filter((n) => /^\d+_.*\.sql$/.test(n)).sort()) {
-      const sql = await readFile(new URL(name, dir), "utf8");
+      const sql = (await readFile(new URL(name, dir), "utf8")).replaceAll("\r\n", "\n");
       const hash = createHash("sha256").update(sql).digest("hex");
       const { rows } = await client.query("SELECT checksum FROM schema_versions WHERE name=$1", [
         name,
