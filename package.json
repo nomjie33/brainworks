@@ -12,7 +12,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:migrate": "node scripts/database.mjs",
+    "db:seed": "node scripts/database.mjs --seed"
   },
   "dependencies": {
     "@sentry/nextjs": "^11.4.0",
