@@ -1,0 +1,135 @@
+.office {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  flex: 1;
+  color: #102e4e;
+  background: white;
+}
+.office aside {
+  padding: 28px 16px;
+  background: #d6e9fa;
+}
+.office-logo {
+  font-size: 28px;
+  letter-spacing: -1.5px;
+  margin-bottom: 32px;
+  color: #194f81;
+}
+.office-logo i {
+  font: bold italic 36px Georgia;
+  background: #194f81;
+  color: white;
+  padding: 1px 9px;
+  margin-right: 2px;
+}
+.office nav a,
+.office button {
+  display: block;
+  border-radius: 9px;
+  padding: 12px 14px;
+  font-weight: 600;
+}
+.office nav a[aria-current],
+.office .tools button {
+  color: white;
+  background: #194f81;
+}
+.office button {
+  cursor: pointer;
+}
+.office button:disabled {
+  opacity: 0.6;
+}
+.office section {
+  padding: clamp(14px, 4vw, 58px);
+  max-width: 1150px;
+  width: 100%;
+}
+.office header {
+  background: #275e8e;
+  color: white;
+  padding: 26px;
+  border-radius: 12px;
+  margin-bottom: 24px;
+}
+.office h1 {
+  font-size: clamp(28px, 4vw, 42px);
+  line-height: 1.2;
+  letter-spacing: -1px;
+}
+.office h2 {
+  font-size: 20px;
+  font-weight: bold;
+}
+.office article {
+  border-bottom: 1px solid #bed1e4;
+  padding: 20px 0;
+  overflow-wrap: anywhere;
+}
+.office .row,
+.office .tools {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.office .tools {
+  align-items: end;
+  margin: 16px 0;
+}
+.office label {
+  flex: 1 1 190px;
+  font-weight: 600;
+  min-width: 0;
+}
+.office :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  border: 1px solid #829ab1;
+  padding: 10px;
+  margin-top: 4px;
+  border-radius: 8px;
+  font-weight: 400;
+}
+.office strong {
+  font-size: 13px;
+  background: #d6e9fa;
+  padding: 6px 12px;
+  border-radius: 24px;
+}
+.office summary,
+.office section a {
+  cursor: pointer;
+  text-decoration: underline;
+  margin-top: 12px;
+  color: #194f81;
+}
+.office [role="alert"] {
+  color: #9d1b19;
+}
+.office [role="status"] {
+  color: #136045;
+}
+@media (max-width: 760px) {
+  .office {
+    display: block;
+  }
+  .office aside,
+  .office nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .office aside {
+    padding: 12px;
+  }
+  .office-logo {
+    margin: 0 auto 0 0;
+  }
+  .office nav {
+    order: 3;
+    width: 100%;
+  }
+}
