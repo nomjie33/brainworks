@@ -9,6 +9,12 @@ test("family enrollment from details through review with simulated submission", 
   await page.route("**/api/public/enrollments", (route) =>
     route.fulfill({ json: { referenceCode: "ENR-TEST" } }),
   );
+  await page.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: "window.turnstile={render(el){const i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';i.value='test';el.append(i);return 'mock'},remove(){}}",
+    }),
+  );
   await page.goto("/enroll");
   const next = () => page.getByRole("button", { name: "Continue" }).click();
   const field = (name: string) => page.getByLabel(name, { exact: true });
@@ -45,6 +51,7 @@ test("family enrollment from details through review with simulated submission", 
   await expect(field("Hours")).toHaveValue("2.5");
   await next();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveCount(1);
   await page.getByRole("button", { name: "Submit request" }).click();
   await expect(page.getByRole("status")).toContainText("ENR-TEST");
 });
