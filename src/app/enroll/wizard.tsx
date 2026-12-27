@@ -359,7 +359,7 @@ export default function Wizard({ data }: { data: Options }) {
           <p>{data.instructions || "Contact the center for payment instructions."}</p>
         </>
       )}
-      {error && (
+      {error && !(step === 2 && plan.ok) && (
         <p ref={alert} tabIndex={-1} role="alert">
           {error}
         </p>

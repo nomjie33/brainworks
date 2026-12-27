@@ -1,5 +1,55 @@
 import { test, expect, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+
+test("wizard controls preserve guardian details and reject duplicate slots", async ({ page }) => {
+  test.skip(process.env.TEST_ENROLLMENT_FIXTURES !== "true", "Requires isolated catalog fixtures");
+  await page.goto("/enroll");
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  const next = () => page.getByRole("button", { name: "Continue" }).click();
+  const age = page.getByRole("combobox", { name: "Student age" });
+  await age.selectOption({ label: "Under 18" });
+  await expect(field("Guardian email")).toHaveJSProperty("required", true);
+  await field("Guardian name").fill("Sample Guardian");
+  await age.selectOption({ label: "18 or older" });
+  await expect(field("Guardian name")).toHaveCount(0);
+  await age.selectOption({ label: "Under 18" });
+  await expect(field("Guardian name")).toHaveValue("Sample Guardian");
+  for (const [name, value] of Object.entries({
+    "First name": "Sample",
+    "Last name": "Student",
+    "Grade level": "7",
+    "Student email": "sample@example.invalid",
+    "Student phone": "0000000000",
+    Relationship: "Parent",
+    "Guardian phone": "0000000001",
+    "Guardian email": "invalid",
+  }))
+    await field(name).fill(value);
+  await page.getByRole("checkbox").check();
+  await next();
+  await expect(field("Guardian email")).toBeFocused();
+  await field("Guardian email").fill("guardian@example.invalid");
+  await next();
+  await field("Algebra").check();
+  await next();
+  await field("Hours").fill("3");
+  await field("Start date").fill(new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
+  for (let i = 0; i < 2; i++) {
+    await page.getByText("+ Add time slot").click();
+    await page
+      .getByRole("group", { name: "Slot 2" })
+      .getByRole("combobox")
+      .first()
+      .selectOption("1");
+    await next();
+    await expect(page.locator("form [role=alert]")).toBeFocused();
+    await page.getByRole("button", { name: "Remove slot 2" }).click();
+    await expect(page.locator("form [role=alert]")).toHaveCount(0);
+    await expect(page.getByRole("status")).toContainText("3 sessions");
+  }
+  await next();
+  await expect(page.getByText(/Guardian · Sample Guardian/)).toBeVisible();
+});
 test("family enrollment from details through review with simulated submission", async ({
   page,
 }) => {
