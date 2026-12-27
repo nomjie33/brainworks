@@ -121,3 +121,5 @@ export default async function Portal({
     </main>
   );
 }
+
+export const dynamic = "force-dynamic";
