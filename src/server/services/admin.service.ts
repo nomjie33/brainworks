@@ -1,3 +1,4 @@
+import { dispatchPaymentReceipts } from "./payment-email.service";
 import { requireRole } from "./access.service";
 import { auth } from "./auth";
 import { getEnv } from "@/lib/env";
@@ -35,6 +36,13 @@ export async function adminRequest(request: Request, kind: AdminCommand["kind"],
       cmd.kind === "list" || cmd.kind === "settings" || cmd.kind === "rates"
         ? await adminRead(cmd)
         : await adminWrite(access.staff.id, cmd);
+    if (cmd.kind === "payment") {
+      try {
+        await dispatchPaymentReceipts(cmd.id);
+      } catch {
+        console.error("E2 delivery pending");
+      }
+    }
     return Response.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof AdminConflict) {
