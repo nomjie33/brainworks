@@ -40,7 +40,11 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       const link =
         "/api/auth/callback/resend?" +
         new URLSearchParams({ token, email, callbackUrl: baseURL + "/staff" });
-      await page.goto(link);
+      const callback = await page.request.get(link, { maxRedirects: 0 });
+      expect(callback.status()).toBe(302);
+      expect(callback.headers()["referrer-policy"]).toBe("no-referrer");
+      expect(callback.headers()["cache-control"]).toContain("no-store");
+      await page.goto(callback.headers().location);
       await expect(page).toHaveURL(baseURL + "/" + role);
       expect((await page.request.get("/api/" + role + "/me")).status()).toBe(200);
       expect((await page.request.get("/api/" + other + "/me")).status()).toBe(403);
@@ -79,6 +83,10 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       }
       const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("session-token"));
       expect(cookie?.httpOnly).toBe(true);
+      expect(cookie?.sameSite).toBe("Lax");
+      expect(cookie?.path).toBe("/");
+      const profile = await page.request.get("/api/" + role + "/me");
+      expect(profile.headers()["cache-control"]).toContain("no-store");
       await page.getByRole("button", { name: "Sign out" }).click();
       await expect(page).toHaveURL(/\/login$/);
       await page.goto(link);
