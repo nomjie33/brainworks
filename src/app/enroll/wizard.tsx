@@ -372,7 +372,7 @@ export default function Wizard({ data }: { data: Options }) {
           <Challenge key={attempt} />
         </>
       )}
-      {error && (
+      {error && !(step === 2 && plan.ok) && (
         <p ref={alert} tabIndex={-1} role="alert">
           {error}
         </p>
