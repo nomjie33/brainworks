@@ -44,6 +44,39 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       await expect(page).toHaveURL(baseURL + "/" + role);
       expect((await page.request.get("/api/" + role + "/me")).status()).toBe(200);
       expect((await page.request.get("/api/" + other + "/me")).status()).toBe(403);
+      if (role === "admin") {
+        const key = randomUUID();
+        await db.query(
+          "INSERT INTO enrollments(id,reference_code,student_id,delivery_mode,purchased_minutes,cadence,start_date) VALUES($1,$1,'learner','ONLINE',120,'WEEKLY',current_date)",
+          [key],
+        );
+        await page.getByLabel("Student or reference").fill(key);
+        await page.getByRole("button", { name: "Search" }).click();
+        await expect(page.getByText(key, { exact: false })).toBeVisible();
+        await page.getByText("Record payment").click();
+        await page.getByLabel("Amount received (PHP)").fill("451.25");
+        await page.getByLabel("Method").fill("Test transfer");
+        await page.getByLabel("Payment reference").fill("TEST");
+        await page.getByLabel("Payment date (Manila)").fill("2099-01-01");
+        await page.getByRole("button", { name: "Confirm payment" }).click();
+        await expect(page.getByText("Enter a valid payment date up to today.")).toBeVisible();
+        await page.getByLabel("Payment date (Manila)").fill("2025-01-01");
+        await page.getByRole("button", { name: "Confirm payment" }).click();
+        await expect(page.locator("article strong")).toHaveText("PAYMENT CONFIRMED");
+        await page.reload();
+        await expect(page.getByText(/Paid PHP 451.25/)).toBeVisible();
+        await page.getByRole("link", { name: "Rates & payment" }).click();
+        await page.getByLabel("Instructions shown to families").fill("Test only");
+        await page.getByRole("button", { name: "Save instructions" }).click();
+        await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+        const card = page.locator("article").filter({ hasText: "Algebra" });
+        await card.getByRole("spinbutton").fill("511.25");
+        await card.getByRole("button").click();
+        await expect(card.getByText("Saved")).toBeVisible();
+        await page.reload();
+        await expect(card.getByRole("spinbutton")).toHaveValue("511.25");
+        await expect(page.getByLabel("Instructions shown to families")).toHaveValue("Test only");
+      }
       const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("session-token"));
       expect(cookie?.httpOnly).toBe(true);
       await page.getByRole("button", { name: "Sign out" }).click();
