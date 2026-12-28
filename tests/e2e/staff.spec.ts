@@ -132,6 +132,21 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await expect(page.locator("article strong")).toHaveText("PAYMENT CONFIRMED");
         await page.reload();
         await expect(page.getByText(/Paid PHP 451.25/)).toBeVisible();
+        if (process.env.LOCAL_RECEIPT_FIXTURES === "true") {
+          const result = await db.query(
+            `SELECT recipient, attempts, provider_id, sent_at IS NOT NULL AS sent
+             FROM email_log WHERE enrollment_id=$1 AND type='PAYMENT_CONFIRMED'`,
+            [key],
+          );
+          expect(result.rows).toEqual([
+            {
+              recipient: "student@example.invalid",
+              attempts: 1,
+              provider_id: "local-payment",
+              sent: true,
+            },
+          ]);
+        }
         await page.getByRole("link", { name: "Rates & payment" }).click();
         await page.getByLabel("Instructions shown to families").fill("Test only");
         await page.getByRole("button", { name: "Save instructions" }).click();
