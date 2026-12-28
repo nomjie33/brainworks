@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { allowRecipient, mailSubject } from "./preview-mail";
+import { allowRecipient, mailSubject, receiptBody } from "./preview-mail";
 import { planSchedule } from "@/domain";
 import { enrollment } from "@/schemas/enrollment";
 import {
@@ -66,7 +66,7 @@ async function receipt(id: string, to: string, text: string) {
         from,
         to,
         subject: mailSubject("Brainworks · Request received"),
-        text,
+        text: receiptBody(text),
       }),
       signal: AbortSignal.timeout(5000),
     });

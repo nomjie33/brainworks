@@ -7,3 +7,9 @@ export function allowRecipient(address: string) {
 export function mailSubject(subject: string) {
   return process.env.VERCEL_ENV === "preview" ? "[TEST] " + subject : subject;
 }
+
+export function receiptBody(text: string) {
+  return process.env.VERCEL_ENV === "preview"
+    ? "Brainworks preview test only. No money was transferred and no payment is due.\n\n" + text
+    : text;
+}
