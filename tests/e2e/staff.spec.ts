@@ -72,12 +72,22 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
             [key],
           );
         }
-        await page.goto("/tutor/pool");
+        const poolPage = await page.goto("/tutor/pool");
+        expect(await poolPage!.text()).not.toContain("student@example.invalid");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
         await expect(page.getByText("student@example.invalid", { exact: false })).toHaveCount(0);
         const first = page.getByRole("button", { name: /Requested you/ });
         await first.focus();
         await page.keyboard.press("Enter");
         await expect(page.getByRole("dialog")).toContainText("student@example.invalid");
+        expect(
+          await page.getByRole("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth),
+        ).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await first.press("Enter");
         await page.getByRole("button", { name: "Accept student" }).click();
         await page.getByRole("button", { name: "Confirm acceptance" }).click();
         await expect(page.getByText("No students have requested you yet.")).toBeVisible();
