@@ -2,6 +2,21 @@ import { auth } from "./auth";
 import { requireRole } from "./access.service";
 import { getEnv } from "@/lib/env";
 import { claimStudent, readPool } from "@/server/repositories/tutor-pool";
+import { studentsForTutor } from "@/server/repositories/students";
+
+export function studentRequest(req: Request, id?: string) {
+  return tutorRequest(req, async (tutor) => {
+    if (id !== undefined) {
+      if (!id) return fail(404, "NOT_FOUND", "Student unavailable.");
+      const [student] = await studentsForTutor(tutor, id);
+      return student ? reply(student) : fail(404, "NOT_FOUND", "Student unavailable.");
+    }
+    const status = new URL(req.url).searchParams.get("status") ?? "active";
+    if (!["active", "completed"].includes(status))
+      return fail(422, "INVALID_STATUS", "Choose active or completed.");
+    return reply((await studentsForTutor(tutor)).filter((s) => s.status === status));
+  });
+}
 
 export function reply(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });

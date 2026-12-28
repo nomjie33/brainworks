@@ -4,6 +4,8 @@ import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { migrate } from "../../scripts/migrations.mjs";
 import { poolRequest } from "@/server/services/tutor.service";
 import { auth } from "@/server/services/auth";
+import { GET as list } from "@/app/api/tutor/students/route";
+import { GET as detail } from "@/app/api/tutor/students/[id]/route";
 
 const schema = "pool_" + randomUUID().replaceAll("-", "");
 const db = new Pool({
@@ -53,6 +55,37 @@ function request(user: string, id?: string, method = "GET") {
     id,
   );
 }
+it("scopes the student ledger and reconciles charges, returned time and completion", async () => {
+  const as = (id: string) => vi.mocked(auth).mockResolvedValueOnce({ user: { id } } as never);
+  const url = new Request("https://fixture.invalid/api/tutor/students");
+  const params = Promise.resolve({ id: "assigned" });
+  as("second");
+  expect((await detail(url, { params })).status).toBe(404);
+  as("second");
+  expect((await (await list(url)).json()).some((s: { id: string }) => s.id === "assigned")).toBe(
+    false,
+  );
+  as("mentor");
+  const student = await (await detail(url, { params })).json();
+  expect(student.ledger).toEqual({
+    purchasedMinutes: 150,
+    completedMinutes: 60,
+    scheduledMinutes: 30,
+    lateCancellationMinutes: 30,
+    returnedMinutes: 30,
+    availableMinutes: 30,
+  });
+  expect(student.nextSession).toBeTruthy();
+  expect(student.sessions).toHaveLength(3);
+  await db.query(
+    "UPDATE sessions SET starts_at=now()-interval '6 hours',ends_at=now()-interval '5 hours' WHERE id='future'",
+  );
+  as("mentor");
+  const past = await list(new Request(url.url + "?status=completed"));
+  expect(await past.json()).toContainEqual(
+    expect.objectContaining({ id: "assigned", nextSession: null, status: "completed" }),
+  );
+});
 it("hides contacts, filters by payment and enforces active tutor access", async () => {
   expect(await (await request("mentor")).json()).toEqual({ requestedMe: [], others: [] });
   for (const id of ["new", "assigned"]) expect((await request("second", id)).status).toBe(404);
