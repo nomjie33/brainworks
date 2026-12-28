@@ -127,10 +127,14 @@ test("family enrollment from details through review and reference", async ({ pag
   await next();
   await expect(page.getByText("Select at least one program.")).toBeFocused();
   await audit();
-  for (const subject of local ? ["Algebra"] : ["Algebra", "English"]) {
+  for (const subject of ["Algebra", "English"]) {
     await reach(field(subject));
     await page.keyboard.press("Space");
   }
+  await next();
+  await expect(page.getByRole("alert").filter({ hasText: "same hourly rate" })).toBeFocused();
+  await reach(field("English"));
+  await page.keyboard.press("Space");
   await next();
   await reach(field("Hours"));
   await page.keyboard.type("2.5");
@@ -145,7 +149,7 @@ test("family enrollment from details through review and reference", async ({ pag
   await expect(page.getByRole("status")).toContainText("Shortened final session: 30 minutes");
   await audit();
   await next();
-  await expect(page.getByText(local ? /Algebra/ : /Algebra, English/)).toBeVisible();
+  await expect(page.getByText(/Algebra/)).toBeVisible();
   await audit();
   await pressButton("Back");
   await expect(field("Hours")).toHaveValue("2.5");
