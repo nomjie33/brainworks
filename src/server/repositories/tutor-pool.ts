@@ -4,6 +4,15 @@ import { parseLocalDate } from "@/domain/time/zoned";
 import type { WeeklySlot } from "@/domain/schedule/types";
 
 const eligible = "e.status='PAYMENT_CONFIRMED' AND e.tutor_id IS NULL";
+export async function assignedNames(tutor: string) {
+  return (
+    await getPool().query<{ id: string; name: string }>(
+      `SELECT e.id,concat_ws(' ',s.first_name,s.last_name) AS name
+ FROM enrollments e JOIN students s ON e.student_id=s.id WHERE e.status='ASSIGNED' AND e.tutor_id=$1 ORDER BY name,e.id`,
+      [tutor],
+    )
+  ).rows;
+}
 const slots = `(SELECT json_agg(json_build_object('dayOfWeek',day_of_week,'startMinute',start_minute,'endMinute',end_minute) ORDER BY day_of_week,start_minute) FROM slots WHERE enrollment_id=e.id AND effective_from IS NULL)`;
 const programs = `(SELECT string_agg(o.name,', ' ORDER BY o.name) FROM enrollment_offerings eo JOIN offerings o ON eo.offering_id=o.id WHERE eo.enrollment_id=e.id)`;
 export async function readPool(tutor: string, id?: string) {
