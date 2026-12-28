@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { allowRecipient, mailSubject } from "./preview-mail";
+import { allowRecipient, mailSubject, receiptBody } from "./preview-mail";
 import { claimReceipts, finishReceipt } from "@/server/repositories/payment-email.repository";
 export async function dispatchPaymentReceipts(id: string) {
   const { RESEND_API_KEY: key, EMAIL_FROM: from } = process.env;
@@ -32,7 +32,7 @@ export async function dispatchPaymentReceipts(id: string) {
             from,
             to,
             subject: mailSubject("Brainworks · Payment received"),
-            text,
+            text: receiptBody(text),
           }),
           signal: AbortSignal.timeout(5000),
         });
