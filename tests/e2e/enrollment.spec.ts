@@ -1,5 +1,7 @@
 import { test, expect, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { randomUUID } from "node:crypto";
+import { Client } from "pg";
 
 test("wizard controls preserve guardian details and reject duplicate slots", async ({ page }) => {
   test.skip(process.env.TEST_ENROLLMENT_FIXTURES !== "true", "Requires isolated catalog fixtures");
@@ -50,16 +52,23 @@ test("wizard controls preserve guardian details and reject duplicate slots", asy
   await next();
   await expect(page.getByText(/Guardian · Sample Guardian/)).toBeVisible();
 });
-test("family enrollment from details through review with simulated submission", async ({
-  page,
-}) => {
+test("family enrollment from details through review and reference", async ({ page, baseURL }) => {
   test.skip(
     process.env.TEST_ENROLLMENT_FIXTURES !== "true",
     "Requires a seeded isolated database and enabled enrollment.",
   );
-  await page.route("**/api/public/enrollments", (route) =>
-    route.fulfill({ json: { referenceCode: "ENR-TEST" } }),
-  );
+  const local = process.env.LOCAL_RECEIPT_FIXTURES === "true";
+  const email = "fixture-" + randomUUID() + "@example.invalid";
+  if (
+    local &&
+    (new URL(baseURL!).hostname !== "localhost" ||
+      new URL(process.env.DATABASE_URL!).hostname !== "127.0.0.1")
+  )
+    throw Error("Local enrollment tests require loopback services");
+  if (!local)
+    await page.route("**/api/public/enrollments", (route) =>
+      route.fulfill({ json: { referenceCode: "ENR-TEST" } }),
+    );
   await page.route("https://challenges.cloudflare.com/**", (route) =>
     route.fulfill({
       contentType: "application/javascript",
@@ -98,7 +107,7 @@ test("family enrollment from details through review with simulated submission", 
   for (const [name, value] of Object.entries({
     "First name": "Sample",
     "Last name": "Learner",
-    "Student email": "sample@example.invalid",
+    "Student email": email,
     "Student phone": "0000000000",
     "Grade level": "10",
   })) {
@@ -118,7 +127,7 @@ test("family enrollment from details through review with simulated submission", 
   await next();
   await expect(page.getByText("Select at least one program.")).toBeFocused();
   await audit();
-  for (const subject of ["Algebra", "English"]) {
+  for (const subject of local ? ["Algebra"] : ["Algebra", "English"]) {
     await reach(field(subject));
     await page.keyboard.press("Space");
   }
@@ -136,7 +145,7 @@ test("family enrollment from details through review with simulated submission", 
   await expect(page.getByRole("status")).toContainText("Shortened final session: 30 minutes");
   await audit();
   await next();
-  await expect(page.getByText(/Algebra, English/)).toBeVisible();
+  await expect(page.getByText(local ? /Algebra/ : /Algebra, English/)).toBeVisible();
   await audit();
   await pressButton("Back");
   await expect(field("Hours")).toHaveValue("2.5");
@@ -144,5 +153,40 @@ test("family enrollment from details through review with simulated submission", 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveCount(1);
   await pressButton("Submit request");
-  await expect(page.getByRole("status")).toContainText("ENR-TEST");
+  if (!local) return expect(page.getByRole("status")).toContainText("ENR-TEST");
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    const reference = page.getByRole("status").locator("strong");
+    await expect(reference).toHaveText(/^ENR-[A-F0-9]{12}$/);
+    const { rows } = await db.query(
+      `
+      SELECT reference_code,purchased_minutes,provider_id,attempts,sent_at IS NOT NULL AS sent
+      FROM enrollments e JOIN students s ON e.student_id=s.id
+      JOIN email_log l ON l.enrollment_id=e.id WHERE s.email=$1 AND l.recipient=$1`,
+      [email],
+    );
+    expect(rows).toEqual([
+      {
+        reference_code: await reference.innerText(),
+        purchased_minutes: 150,
+        provider_id: "local-receipt",
+        attempts: 1,
+        sent: true,
+      },
+    ]);
+  } finally {
+    try {
+      await db.query("BEGIN");
+      await db.query("DELETE FROM email_log WHERE recipient=$1", [email]);
+      await db.query(
+        "DELETE FROM enrollments WHERE student_id IN (SELECT id FROM students WHERE email=$1)",
+        [email],
+      );
+      await db.query("DELETE FROM students WHERE email=$1", [email]);
+      await db.query("COMMIT");
+    } finally {
+      await db.end();
+    }
+  }
 });
