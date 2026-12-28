@@ -56,6 +56,52 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await page.goto("/admin");
         await expect(page.getByLabel("Student or reference")).toHaveCount(0);
         await page.goto("/tutor");
+        const ids = [randomUUID(), randomUUID()];
+        await db.query(
+          "INSERT INTO staff(id,name,email,role) VALUES('rival','Other Tutor','rival@example.invalid','TUTOR') ON CONFLICT DO NOTHING",
+        );
+        for (const [index, key] of ids.entries()) {
+          await db.query(
+            `INSERT INTO enrollments(id,reference_code,student_id,delivery_mode,purchased_minutes,cadence,start_date,status,preferred_tutor_id,payment_confirmed_at)
+          VALUES($1,$1,'learner','ONLINE',120,'WEEKLY',current_date+7,'PAYMENT_CONFIRMED',$2,now())`,
+            [key, index === 0 ? "mentor" : "rival"],
+          );
+          await db.query("INSERT INTO enrollment_offerings VALUES ($1,'math')", [key]);
+          await db.query(
+            "INSERT INTO slots(enrollment_id,day_of_week,start_minute,end_minute) VALUES($1,1,600,660)",
+            [key],
+          );
+        }
+        const poolPage = await page.goto("/tutor/pool");
+        expect(await poolPage!.text()).not.toContain("student@example.invalid");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await expect(page.getByText("student@example.invalid", { exact: false })).toHaveCount(0);
+        const first = page.getByRole("button", { name: /Requested you/ });
+        await first.focus();
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("dialog")).toContainText("student@example.invalid");
+        expect(
+          await page.getByRole("dialog").evaluate((el) => el.scrollWidth <= el.clientWidth),
+        ).toBe(true);
+        await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await first.press("Enter");
+        await page.getByRole("button", { name: "Accept student" }).click();
+        await page.getByRole("button", { name: "Confirm acceptance" }).click();
+        await expect(page.getByText("No students have requested you yet.")).toBeVisible();
+        await expect(page.getByText("Sample Learner", { exact: true }).first()).toBeVisible();
+        await page.getByRole("button", { name: /Prefers: Other Tutor/ }).click();
+        await page.getByRole("button", { name: "Accept student" }).click();
+        await db.query(
+          "UPDATE enrollments SET status='ASSIGNED', assigned_at=now(), tutor_id='rival' WHERE id=$1",
+          [ids[1]],
+        );
+        await page.getByRole("button", { name: "Confirm acceptance" }).click();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await expect(page.getByRole("status")).toContainText("another tutor");
+        await expect(page.getByText("No other requests available.")).toBeVisible();
       }
       if (role === "admin") {
         const key = randomUUID();
@@ -123,6 +169,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await page.reload();
         await expect(card.getByRole("spinbutton")).toHaveValue("511.25");
         await expect(page.getByLabel("Instructions shown to families")).toHaveValue("Test only");
+        await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id=$1", [key]);
       }
       const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("session-token"));
       expect(cookie?.httpOnly).toBe(true);
