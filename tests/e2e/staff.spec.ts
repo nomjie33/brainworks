@@ -1,0 +1,126 @@
+import { test, expect } from "@playwright/test";
+import { randomUUID, createHash } from "node:crypto";
+import { Client } from "pg";
+test("local staff callback, role checks, logout and replay denial", async ({ page, baseURL }) => {
+  test.setTimeout(90000);
+  test.skip(
+    process.env.LOCAL_AUTH_FIXTURES !== "true",
+    "Requires a disposable local auth database",
+  );
+  if (
+    !baseURL ||
+    new URL(baseURL).hostname !== "localhost" ||
+    !process.env.AUTH_SECRET ||
+    !process.env.DATABASE_URL ||
+    new URL(process.env.DATABASE_URL).hostname !== "127.0.0.1" ||
+    process.env.ENABLE_STAFF_EMAIL !== "false"
+  )
+    throw Error("Local auth fixtures only");
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/login$/);
+  expect((await page.request.get("/api/admin/me")).status()).toBe(401);
+  await page.getByLabel("Work email").fill("unregistered@example.invalid");
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  const db = new Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    for (const [id, role, other] of [
+      ["mentor", "tutor", "admin"],
+      ["admin", "admin", "tutor"],
+    ]) {
+      const token = randomUUID();
+      const email = id + "@example.invalid";
+      const digest = createHash("sha256")
+        .update(token + process.env.AUTH_SECRET)
+        .digest("hex");
+      await db.query(
+        "INSERT INTO login_tokens(identifier,token,staff_id,expires) VALUES($1,$2,$3,now()+interval '5 minutes')",
+        [email, digest, id],
+      );
+      const link =
+        "/api/auth/callback/resend?" +
+        new URLSearchParams({ token, email, callbackUrl: baseURL + "/staff" });
+      const callback = await page.request.get(link, { maxRedirects: 0 });
+      expect(callback.status()).toBe(302);
+      expect(callback.headers()["referrer-policy"]).toBe("no-referrer");
+      expect(callback.headers()["cache-control"]).toContain("no-store");
+      await page.goto(callback.headers().location);
+      await expect(page).toHaveURL(baseURL + "/" + role);
+      expect((await page.request.get("/api/" + role + "/me")).status()).toBe(200);
+      expect((await page.request.get("/api/" + other + "/me")).status()).toBe(403);
+      if (role === "tutor") {
+        for (const path of ["enrollments", "offerings", "settings"]) {
+          expect((await page.request.get("/api/admin/" + path)).status()).toBe(403);
+        }
+        await page.goto("/admin");
+        await expect(page.getByLabel("Student or reference")).toHaveCount(0);
+        await page.goto("/tutor");
+      }
+      if (role === "admin") {
+        const key = randomUUID();
+        await db.query(
+          "INSERT INTO enrollments(id,reference_code,student_id,delivery_mode,purchased_minutes,cadence,start_date) VALUES($1,$1,'learner','ONLINE',120,'WEEKLY',current_date)",
+          [key],
+        );
+        await page.getByLabel("Student or reference").fill(key);
+        const search = page.getByRole("button", { name: "Search" });
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("combobox", { name: "Status" })).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(search).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(page.getByText(key, { exact: false })).toBeVisible();
+        const filter = page.getByRole("combobox", { name: "Status" });
+        await filter.selectOption("PAYMENT_CONFIRMED");
+        await search.click();
+        await expect(page.getByText(/No matching enrollments/)).toBeVisible();
+        await filter.selectOption("");
+        await search.click();
+        await page.getByText("Record payment").click();
+        const viewport = page.viewportSize()!;
+        for (const width of [viewport.width, 768, 1280]) {
+          await page.setViewportSize({ width, height: 900 });
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          ).toBe(true);
+        }
+        await page.setViewportSize(viewport);
+        await page.getByLabel("Amount received (PHP)").fill("451.25");
+        await page.getByLabel("Method").fill("Test transfer");
+        await page.getByLabel("Payment reference").fill("TEST");
+        await page.getByLabel("Payment date (Manila)").fill("2099-01-01");
+        await page.getByRole("button", { name: "Confirm payment" }).click();
+        await expect(page.getByText("Enter a valid payment date up to today.")).toBeVisible();
+        await page.getByLabel("Payment date (Manila)").fill("2025-01-01");
+        await page.getByRole("button", { name: "Confirm payment" }).click();
+        await expect(page.locator("article strong")).toHaveText("PAYMENT CONFIRMED");
+        await page.reload();
+        await expect(page.getByText(/Paid PHP 451.25/)).toBeVisible();
+        await page.getByRole("link", { name: "Rates & payment" }).click();
+        await page.getByLabel("Instructions shown to families").fill("Test only");
+        await page.getByRole("button", { name: "Save instructions" }).click();
+        await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+        const card = page.locator("article").filter({ hasText: "Algebra" });
+        await card.getByRole("spinbutton").fill("511.25");
+        await card.getByRole("button").click();
+        await expect(card.getByText("Saved")).toBeVisible();
+        await page.reload();
+        await expect(card.getByRole("spinbutton")).toHaveValue("511.25");
+        await expect(page.getByLabel("Instructions shown to families")).toHaveValue("Test only");
+      }
+      const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("session-token"));
+      expect(cookie?.httpOnly).toBe(true);
+      expect(cookie?.sameSite).toBe("Lax");
+      expect(cookie?.path).toBe("/");
+      const profile = await page.request.get("/api/" + role + "/me");
+      expect(profile.headers()["cache-control"]).toContain("no-store");
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await expect(page).toHaveURL(/\/login$/);
+      await page.goto(link);
+      expect((await page.request.get("/api/" + role + "/me")).status()).toBe(401);
+    }
+  } finally {
+    await db.end();
+  }
+});
