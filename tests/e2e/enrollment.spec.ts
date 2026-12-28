@@ -124,6 +124,8 @@ test("family enrollment from details through review and reference", async ({ pag
   await reach(age);
   await page.keyboard.press("End");
   await next();
+  // Continue is reused across steps. Wait for the wizard's scheduled focus change before tabbing.
+  await expect(page.getByRole("heading", { name: "Choose your program" })).toBeFocused();
   await next();
   await expect(page.getByText("Select at least one program.")).toBeFocused();
   await audit();
@@ -136,6 +138,7 @@ test("family enrollment from details through review and reference", async ({ pag
   await reach(field("English"));
   await page.keyboard.press("Space");
   await next();
+  await expect(page.getByRole("heading", { name: "Plan your sessions" })).toBeFocused();
   await reach(field("Hours"));
   await page.keyboard.type("2.5");
   const date = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
@@ -152,8 +155,10 @@ test("family enrollment from details through review and reference", async ({ pag
   await expect(page.getByText(/Algebra/)).toBeVisible();
   await audit();
   await pressButton("Back");
+  await expect(page.getByRole("heading", { name: "Plan your sessions" })).toBeFocused();
   await expect(field("Hours")).toHaveValue("2.5");
   await next();
+  await expect(page.getByRole("heading", { name: "Review your request" })).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveCount(1);
   await pressButton("Submit request");
