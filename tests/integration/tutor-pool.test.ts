@@ -58,19 +58,30 @@ it("hides contacts, filters by payment and enforces active tutor access", async 
   for (const id of ["new", "assigned"]) expect((await request("second", id)).status).toBe(404);
   await add("first", "mentor");
   await add("other", "second");
+  await add("later");
+  await db.query(
+    "UPDATE enrollments SET payment_confirmed_at=now()+interval '1 hour' WHERE id='later'",
+  );
   await add("last");
   await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id='last'");
   expect((await request("admin", "first")).status).toBe(403);
   expect((await request("inactive", "first")).status).toBe(401);
   const cards = await (await request("mentor")).json();
   expect(cards.requestedMe).toMatchObject([{ id: "first", requested: true }]);
-  expect(cards.others).toMatchObject([{ id: "other", preference: "Second" }]);
+  expect(cards.others).toMatchObject([
+    { id: "other", preference: "Second" },
+    { id: "later", preference: null },
+  ]);
   expect(JSON.stringify(cards)).not.toMatch(/email|phone|guardian|@|last_name|notes/);
   expect(await (await request("second", "first")).json()).toMatchObject({
     email: "student@example.invalid",
   });
 });
 it("assigns once, shortens the final session and rolls back a full branch", async () => {
+  await db.query("DELETE FROM enrollment_offerings WHERE enrollment_id IN ('first','other')");
+  await db.query("DELETE FROM enrollments WHERE id IN ('first','other')");
+  await add("first", "mentor");
+  await add("other", "second");
   const results = await Promise.all(["mentor", "second"].map((t) => request(t, "first", "POST")));
   expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
   expect((await results.find((r) => r.status === 409)!.json()).error.code).toBe("ALREADY_ASSIGNED");
