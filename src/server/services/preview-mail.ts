@@ -1,0 +1,9 @@
+export function allowRecipient(address: string) {
+  if (process.env.VERCEL_ENV !== "preview") return true;
+  const inbox = process.env.PREVIEW_TEST_INBOX?.trim().toLowerCase();
+  return Boolean(inbox && address.trim().toLowerCase() === inbox);
+}
+
+export function mailSubject(subject: string) {
+  return process.env.VERCEL_ENV === "preview" ? "[TEST] " + subject : subject;
+}

@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { headers } from "next/headers";
 import { staffAdapter, staffByEmail, allowLogin } from "@/server/repositories/auth.repository";
 import { getEnv } from "@/lib/env";
+import { allowRecipient, mailSubject } from "./preview-mail";
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: staffAdapter,
   session: { strategy: "database", maxAge: 8 * 3600, updateAge: 8 * 3600 },
@@ -29,6 +30,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               new URL(url).origin !== new URL(origin).origin ||
               !key ||
               !from ||
+              !allowRecipient(identifier) ||
               process.env.ENABLE_STAFF_EMAIL !== "true"
             )
               return;
@@ -39,7 +41,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
               body: JSON.stringify({
                 from,
                 to: identifier,
-                subject: "Brainworks staff sign-in",
+                subject: mailSubject("Brainworks staff sign-in"),
                 text:
                   "Use this link within 15 minutes to sign in to Brainworks. If you did not request it, ignore this email.\n\n" +
                   url,

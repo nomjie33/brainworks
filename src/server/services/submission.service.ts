@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { allowRecipient, mailSubject } from "./preview-mail";
 import { planSchedule } from "@/domain";
 import { enrollment } from "@/schemas/enrollment";
 import {
@@ -52,7 +53,7 @@ async function receipt(id: string, to: string, text: string) {
   let providerId = null;
   try {
     const { RESEND_API_KEY: key, EMAIL_FROM: from } = process.env;
-    if (!key || !from || process.env.ENABLE_ENROLLMENT_EMAIL !== "true")
+    if (!key || !from || !allowRecipient(to) || process.env.ENABLE_ENROLLMENT_EMAIL !== "true")
       throw Error("Mail unavailable");
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -61,7 +62,12 @@ async function receipt(id: string, to: string, text: string) {
         "Content-Type": "application/json",
         "Idempotency-Key": "E1/" + id + "/" + createHash("sha256").update(to).digest("hex"),
       },
-      body: JSON.stringify({ from, to, subject: "Brainworks · Request received", text }),
+      body: JSON.stringify({
+        from,
+        to,
+        subject: mailSubject("Brainworks · Request received"),
+        text,
+      }),
       signal: AbortSignal.timeout(5000),
     });
     if (res.ok) providerId = (await res.json()).id ?? null;
