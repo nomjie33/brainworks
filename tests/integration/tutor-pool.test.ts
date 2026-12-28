@@ -1,0 +1,91 @@
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { beforeAll, afterAll, expect, it, vi } from "vitest";
+import { migrate } from "../../scripts/migrations.mjs";
+import { poolRequest } from "@/server/services/tutor.service";
+import { auth } from "@/server/services/auth";
+
+const schema = "pool_" + randomUUID().replaceAll("-", "");
+const db = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  options: "-c search_path=" + schema,
+});
+vi.mock("@/server/repositories/pool", () => ({ getPool: () => db }));
+vi.mock("@/lib/env", () => ({ getEnv: () => ({ FLAG_TUTOR_PORTAL: true }) }));
+vi.mock("@/server/services/auth", () => ({ auth: vi.fn() }));
+beforeAll(async () => {
+  const c = await db.connect();
+  try {
+    await c.query("CREATE SCHEMA " + schema);
+    await migrate(c, true);
+  } finally {
+    c.release();
+  }
+  vi.stubEnv("AUTH_URL", "https://fixture.invalid");
+  await db.query(
+    "INSERT INTO staff(id,name,email,role) VALUES('second','Second','second@example.invalid','TUTOR')",
+  );
+});
+afterAll(async () => {
+  await db.query("DROP SCHEMA " + schema + " CASCADE");
+  await db.end();
+  vi.unstubAllEnvs();
+});
+async function add(id: string, preferred: string | null = null) {
+  await db.query(
+    `INSERT INTO enrollments(id,reference_code,student_id,delivery_mode,branch_id,purchased_minutes,cadence,start_date,status,preferred_tutor_id,payment_confirmed_at)
+ VALUES($1,$1,'learner','IN_PERSON','south',150,'WEEKLY','2030-01-07','PAYMENT_CONFIRMED',$2,now())`,
+    [id, preferred],
+  );
+  await db.query("INSERT INTO enrollment_offerings VALUES ($1,'math')", [id]);
+  await db.query(
+    "INSERT INTO slots(enrollment_id,day_of_week,start_minute,end_minute) VALUES($1,1,600,660)",
+    [id],
+  );
+}
+function request(user: string, id?: string, method = "GET") {
+  vi.mocked(auth).mockResolvedValueOnce({ user: { id: user } } as never);
+  return poolRequest(
+    new Request("https://fixture.invalid/api/tutor/pool", {
+      method,
+      headers: { origin: "https://fixture.invalid" },
+    }),
+    id,
+  );
+}
+it("hides contacts, filters by payment and enforces active tutor access", async () => {
+  expect(await (await request("mentor")).json()).toEqual({ requestedMe: [], others: [] });
+  for (const id of ["new", "assigned"]) expect((await request("second", id)).status).toBe(404);
+  await add("first", "mentor");
+  await add("other", "second");
+  await add("last");
+  await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id='last'");
+  expect((await request("admin", "first")).status).toBe(403);
+  expect((await request("inactive", "first")).status).toBe(401);
+  const cards = await (await request("mentor")).json();
+  expect(cards.requestedMe).toMatchObject([{ id: "first", requested: true }]);
+  expect(cards.others).toMatchObject([{ id: "other", preference: "Second" }]);
+  expect(JSON.stringify(cards)).not.toMatch(/email|phone|guardian|@|last_name|notes/);
+  expect(await (await request("second", "first")).json()).toMatchObject({
+    email: "student@example.invalid",
+  });
+});
+it("assigns once, shortens the final session and rolls back a full branch", async () => {
+  const results = await Promise.all(["mentor", "second"].map((t) => request(t, "first", "POST")));
+  expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await results.find((r) => r.status === 409)!.json()).error.code).toBe("ALREADY_ASSIGNED");
+  expect((await request("mentor", "first")).status).toBe(404);
+  expect(
+    (
+      await db.query(
+        "SELECT extract(epoch from ends_at-starts_at)::int/60 AS minutes FROM sessions WHERE enrollment_id='first' ORDER BY starts_at",
+      )
+    ).rows,
+  ).toEqual([{ minutes: 60 }, { minutes: 60 }, { minutes: 30 }]);
+  expect((await db.query("SELECT * FROM slots WHERE enrollment_id='first'")).rowCount).toBe(2);
+  expect((await (await request("mentor", "other", "POST")).json()).error.code).toBe("BRANCH_FULL");
+  expect((await db.query("SELECT status,tutor_id FROM enrollments WHERE id='other'")).rows).toEqual(
+    [{ status: "PAYMENT_CONFIRMED", tutor_id: null }],
+  );
+  expect((await db.query("SELECT * FROM sessions WHERE enrollment_id='other'")).rowCount).toBe(0);
+});
