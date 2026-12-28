@@ -22,5 +22,13 @@ export default defineConfig({
   ],
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
-    : { command: "npm run dev", url: baseURL, reuseExistingServer: true, timeout: 120_000 },
+    : process.env.LOCAL_RECEIPT_FIXTURES === "true"
+      ? {
+          command:
+            "node --import ./tests/e2e/local-providers.mjs ./node_modules/next/dist/bin/next start -H localhost",
+          url: baseURL,
+          reuseExistingServer: false,
+          timeout: 120_000,
+        }
+      : { command: "npm run dev", url: baseURL, reuseExistingServer: true, timeout: 120_000 },
 });
