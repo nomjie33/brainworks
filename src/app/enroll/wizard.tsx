@@ -1,4 +1,5 @@
 "use client";
+import Challenge from "./challenge";
 import { useRef, useState } from "react";
 import { planSchedule, type WeeklySlot, type Cadence } from "@/domain";
 import type { Options } from "@/server/services/enrollment-options.service";
@@ -19,6 +20,8 @@ export default function Wizard({ data }: { data: Options }) {
   const [slots, setSlots] = useState<WeeklySlot[]>([slot]);
   const [cadence, setCadence] = useState<Cadence>("WEEKLY");
   const [error, setError] = useState("");
+  const submissionKey = useRef("");
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [reference, setReference] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
@@ -61,11 +64,21 @@ export default function Wizard({ data }: { data: Options }) {
   function edit(index: number, patch: Partial<WeeklySlot>) {
     setSlots(slots.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   }
-  async function advance() {
+  async function advance(form: HTMLFormElement) {
     if (step === 1 && !ids.length) return fail("Select at least one program.");
+    if (step === 1 && ids.some((id) => data.rates[id] == null))
+      return fail("A rate is unavailable. Remove that program or contact the center.");
+    if (step === 1 && !priced)
+      return fail(
+        "Choose programs with the same hourly rate. Submit a separate request for each different rate.",
+      );
     if (step >= 2 && !plan.ok) return fail(plan.issues[0].message);
     if (step < 3) return move(step + 1);
     if (busy) return;
+    const values = new FormData(form);
+    const token = values.get("cf-turnstile-response");
+    if (!token) return fail("Complete the verification before submitting.");
+    submissionKey.current ||= crypto.randomUUID();
     setBusy(true);
     try {
       const res = await fetch("/api/public/enrollments", {
@@ -77,6 +90,9 @@ export default function Wizard({ data }: { data: Options }) {
           ),
           deliveryMode: info.deliveryMode ?? "ONLINE",
           branchId: info.deliveryMode === "IN_PERSON" ? info.branchId : undefined,
+          submissionKey: submissionKey.current,
+          token,
+          website: values.get("website"),
           isMinor: minor,
           offeringIds: ids,
           purchasedHours: hours,
@@ -93,6 +109,7 @@ export default function Wizard({ data }: { data: Options }) {
     } catch {
       fail("Connection interrupted. Please check with the center before retrying.");
     } finally {
+      setAttempt((a) => a + 1);
       setBusy(false);
     }
   }
@@ -106,7 +123,7 @@ export default function Wizard({ data }: { data: Options }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void advance();
+        void advance(e.currentTarget);
       }}
     >
       <ol>
@@ -170,7 +187,10 @@ export default function Wizard({ data }: { data: Options }) {
       )}
       {step === 1 && (
         <>
-          <p>Select all that apply. Programs share one balance of hours.</p>
+          <p>
+            Programs at the same hourly rate can share hours. Use a separate request for each
+            different rate.
+          </p>
           <div className="fields">
             {data.groups.map((g) => (
               <fieldset key={g.id}>
@@ -179,12 +199,17 @@ export default function Wizard({ data }: { data: Options }) {
                   <label className="choice" key={o.id}>
                     <input
                       type="checkbox"
+                      aria-label={o.name}
                       checked={ids.includes(o.id)}
-                      onChange={(e) =>
-                        setIds(e.target.checked ? [...ids, o.id] : ids.filter((id) => id !== o.id))
-                      }
+                      onChange={(e) => {
+                        setError("");
+                        setIds(e.target.checked ? [...ids, o.id] : ids.filter((id) => id !== o.id));
+                      }}
                     />
-                    {o.name}
+                    {o.name} ·{" "}
+                    {data.rates[o.id] == null
+                      ? "Rate unavailable"
+                      : money(data.rates[o.id]) + "/hour"}
                   </label>
                 ))}
               </fieldset>
@@ -351,12 +376,14 @@ export default function Wizard({ data }: { data: Options }) {
       {step === 3 && (
         <>
           <h3>Payment</h3>
+          <input type="text" name="website" hidden tabIndex={-1} autoComplete="off" />
           <p>
             {priced
               ? money(rate) + " per hour · " + money(rate * hours) + " due"
-              : "Contact the center to confirm your combined rate before paying."}
+              : "Review the rates before submitting."}
           </p>
           <p>{data.instructions || "Contact the center for payment instructions."}</p>
+          <Challenge key={attempt} />
         </>
       )}
       {error && !(step === 2 && plan.ok) && (
