@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { allowRecipient, mailSubject } from "./preview-mail";
 import { claimReceipts, finishReceipt } from "@/server/repositories/payment-email.repository";
 export async function dispatchPaymentReceipts(id: string) {
   const { RESEND_API_KEY: key, EMAIL_FROM: from } = process.env;
@@ -7,6 +8,10 @@ export async function dispatchPaymentReceipts(id: string) {
   await Promise.all(
     pending.map(async (row) => {
       const to = row.recipient;
+      if (!allowRecipient(to)) {
+        await finishReceipt(id, to, row.attempts, null);
+        return;
+      }
       const text = [
         "Payment received",
         "Reference " + row.reference_code,
@@ -23,7 +28,12 @@ export async function dispatchPaymentReceipts(id: string) {
             Authorization: "Bearer " + key,
             "Idempotency-Key": "E2/" + id + "/" + createHash("sha256").update(to).digest("hex"),
           },
-          body: JSON.stringify({ from, to, subject: "Brainworks · Payment received", text }),
+          body: JSON.stringify({
+            from,
+            to,
+            subject: mailSubject("Brainworks · Payment received"),
+            text,
+          }),
           signal: AbortSignal.timeout(5000),
         });
         if (response.ok) {
