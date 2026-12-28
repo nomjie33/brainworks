@@ -129,6 +129,15 @@ export async function submit(raw: unknown) {
         "REQUEST_CHANGED",
         "Your earlier request was saved. Contact the center to change it.",
       );
+    if (e instanceof InvalidChoice && e.message === "mixedRates")
+      return failure(
+        422,
+        "MIXED_RATES",
+        "Submit a separate request for each different hourly rate.",
+        {
+          offeringIds: ["Choose programs with the same hourly rate."],
+        },
+      );
     if (e instanceof InvalidChoice)
       return failure(
         422,

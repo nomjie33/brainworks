@@ -23,7 +23,8 @@ export async function saveEnrollment(input: Enrollment) {
     );
     if (rows.length !== input.offeringIds.length) throw new InvalidChoice("offeringIds");
     const rate = rows[0].hourly_rate;
-    if (!rate || rows.some((row) => row.hourly_rate !== rate)) throw new InvalidChoice("price");
+    if (rows.some((row) => !row.hourly_rate)) throw new InvalidChoice("price");
+    if (rows.some((row) => row.hourly_rate !== rate)) throw new InvalidChoice("mixedRates");
     if (
       input.preferredTutorId &&
       !(

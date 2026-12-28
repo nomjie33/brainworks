@@ -109,6 +109,11 @@ it("saves one immutable request across concurrent retries and sends once per add
 });
 it("rejects invalid fields, bots, inactive data and throttled requests without writing", async () => {
   const before = await count();
+  const mixed = await post(request({ offeringIds: ["math", "help"] }));
+  expect(mixed.status).toBe(422);
+  expect(await mixed.json()).toMatchObject({
+    error: { code: "MIXED_RATES", fields: { offeringIds: expect.any(Array) } },
+  });
   expect((await post(request({ guardianEmail: "" }))).status).toBe(422);
   expect((await post(request({ website: "spam" }))).status).toBe(403);
   expect((await post(request({ preferredTutorId: "inactive" }))).status).toBe(422);
