@@ -10,6 +10,10 @@
 
 ## Evidence and limitations
 
+All ten browser checks passed on a local production build. As a negative control, disabling FLAG_ADMIN_PORTAL caused the desktop staff test to fail at the expected login redirect and Playwright exited with code 1. The CI step propagates that failure. Never merge while the separate Vercel preview check is pending or failing.
+
+If Neon reports a branch limit, review the exact preview names with the project owner before retiring any database. Retry deployment after freeing capacity and confirm the new deployment references the intended Git commit. Never skip the Neon check.
+
 BW-007 and BW-011 used separate preview databases. The approved inbox received the request, sign-in link and payment confirmation. The payment preview used a synthetic copy of the same reference. Gmail showed one receipt of each kind. The plain-text payment receipt wrapped at narrow width in Resend. These checks did not exercise a production sender domain.
 
 ## Deployment and cleanup
