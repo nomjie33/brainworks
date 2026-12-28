@@ -89,6 +89,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           [ids[1]],
         );
         await page.getByRole("button", { name: "Confirm acceptance" }).click();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
         await expect(page.getByRole("status")).toContainText("another tutor");
         await expect(page.getByText("No other requests available.")).toBeVisible();
       }
