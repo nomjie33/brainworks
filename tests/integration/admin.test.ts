@@ -1,0 +1,120 @@
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { it, beforeAll, afterAll, expect, vi } from "vitest";
+import { migrate } from "../../scripts/migrations.mjs";
+import { GET as list } from "@/app/api/admin/enrollments/route";
+import { POST } from "@/app/api/admin/enrollments/[id]/confirm-payment/route";
+import { GET as settings, PUT } from "@/app/api/admin/settings/route";
+import { GET as rates, PATCH } from "@/app/api/admin/offerings/route";
+const schema = "payments_" + randomUUID().replaceAll("-", "");
+const db = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  options: "-c search_path=" + schema,
+});
+vi.mock("@/server/repositories/pool", () => ({ getPool: () => db }));
+let actor: string | undefined;
+vi.mock("@/server/services/auth", () => ({ auth: async () => ({ user: { id: actor } }) }));
+vi.mock("@/lib/env", () => ({ getEnv: () => ({ FLAG_ADMIN_PORTAL: true }) }));
+const origin = "https://example.invalid";
+function req(method = "GET", body?: unknown, path = "") {
+  return new Request(origin + "/" + path, {
+    method,
+    headers: { origin, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+const payment = {
+  amount: "500.15",
+  method: "Transfer",
+  reference: "SYNTHETIC",
+  paidAt: "2025-06-01T00:00:00Z",
+};
+const pay = (data = payment) => POST(req("POST", data), { params: Promise.resolve({ id: "new" }) });
+beforeAll(async () => {
+  vi.stubEnv("AUTH_URL", origin);
+  const client = await db.connect();
+  try {
+    await client.query("CREATE SCHEMA " + schema);
+    await migrate(client, true);
+    await client.query("UPDATE enrollments SET hourly_rate=400 WHERE id='new'");
+  } finally {
+    client.release();
+  }
+}, 20000);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  try {
+    await db.query("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+  } finally {
+    await db.end();
+  }
+});
+it.each([
+  [undefined, 401],
+  ["inactive", 401],
+  ["mentor", 403],
+] as const)("rejects %s on every action", async (id, status) => {
+  actor = id;
+  const responses = await Promise.all([
+    list(req()),
+    settings(req()),
+    rates(req()),
+    pay(),
+    PUT(req("PUT", {})),
+    PATCH(req("PATCH", {})),
+  ]);
+  for (const res of responses) expect(res.status).toBe(status);
+});
+it("searches by name and reference, and returns an empty list on no match", async () => {
+  actor = "admin";
+  for (const q of ["Learner", "demo-1", "missing"]) {
+    const res = await list(req("GET", undefined, "?status=SUBMITTED&q=" + q));
+    expect((await res.json()).enrollments).toHaveLength(q === "missing" ? 0 : 1);
+  }
+});
+it("rejects incorrect amounts, future payments and foreign origins", async () => {
+  actor = "admin";
+  expect((await pay({ ...payment, amount: "0" })).status).toBe(422);
+  expect((await pay({ ...payment, paidAt: "2100-01-01T00:00:00Z" })).status).toBe(422);
+  const foreign = req("PUT", { paymentInstructions: "Test" });
+  foreign.headers.set("origin", "https://other.invalid");
+  expect((await PUT(foreign)).status).toBe(403);
+});
+it("queues and audits exactly one payment under contention", async () => {
+  actor = "admin";
+  expect((await Promise.all([pay(), pay()])).map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(
+    (
+      await db.query(
+        "SELECT payment_confirmed_by_id,payment_method,payment_amount,status FROM enrollments WHERE id='new'",
+      )
+    ).rows,
+  ).toEqual([
+    {
+      payment_confirmed_by_id: "admin",
+      payment_method: "Transfer",
+      payment_amount: "500.15",
+      status: "PAYMENT_CONFIRMED",
+    },
+  ]);
+  for (const table of ["email_log", "audit_log"])
+    expect((await db.query("SELECT * FROM " + table)).rows).toHaveLength(1);
+});
+it("changes the current rate and instructions without rewriting historical rates", async () => {
+  actor = "admin";
+  expect((await PATCH(req("PATCH", { id: "help", hourlyRate: "501.25" }))).status).toBe(200);
+  expect((await PUT(req("PUT", { paymentInstructions: "Synthetic instructions" }))).status).toBe(
+    200,
+  );
+  expect(await (await settings(req())).json()).toEqual({
+    paymentInstructions: "Synthetic instructions",
+  });
+  expect((await (await rates(req())).json()).offerings).toContainEqual({
+    id: "help",
+    name: "Homework help",
+    hourlyRate: "501.25",
+  });
+  expect(
+    (await db.query("SELECT hourly_rate FROM enrollments WHERE id='new'")).rows[0].hourly_rate,
+  ).toBe("400.00");
+});
