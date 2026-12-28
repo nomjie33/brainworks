@@ -66,6 +66,12 @@ export default function Wizard({ data }: { data: Options }) {
   }
   async function advance(form: HTMLFormElement) {
     if (step === 1 && !ids.length) return fail("Select at least one program.");
+    if (step === 1 && ids.some((id) => data.rates[id] == null))
+      return fail("A rate is unavailable. Remove that program or contact the center.");
+    if (step === 1 && !priced)
+      return fail(
+        "Choose programs with the same hourly rate. Submit a separate request for each different rate.",
+      );
     if (step >= 2 && !plan.ok) return fail(plan.issues[0].message);
     if (step < 3) return move(step + 1);
     if (busy) return;
@@ -181,7 +187,10 @@ export default function Wizard({ data }: { data: Options }) {
       )}
       {step === 1 && (
         <>
-          <p>Select all that apply. Programs share one balance of hours.</p>
+          <p>
+            Programs at the same hourly rate can share hours. Use a separate request for each
+            different rate.
+          </p>
           <div className="fields">
             {data.groups.map((g) => (
               <fieldset key={g.id}>
@@ -190,12 +199,17 @@ export default function Wizard({ data }: { data: Options }) {
                   <label className="choice" key={o.id}>
                     <input
                       type="checkbox"
+                      aria-label={o.name}
                       checked={ids.includes(o.id)}
-                      onChange={(e) =>
-                        setIds(e.target.checked ? [...ids, o.id] : ids.filter((id) => id !== o.id))
-                      }
+                      onChange={(e) => {
+                        setError("");
+                        setIds(e.target.checked ? [...ids, o.id] : ids.filter((id) => id !== o.id));
+                      }}
                     />
-                    {o.name}
+                    {o.name} ·{" "}
+                    {data.rates[o.id] == null
+                      ? "Rate unavailable"
+                      : money(data.rates[o.id]) + "/hour"}
                   </label>
                 ))}
               </fieldset>
@@ -366,7 +380,7 @@ export default function Wizard({ data }: { data: Options }) {
           <p>
             {priced
               ? money(rate) + " per hour · " + money(rate * hours) + " due"
-              : "Contact the center to confirm your combined rate before paying."}
+              : "Review the rates before submitting."}
           </p>
           <p>{data.instructions || "Contact the center for payment instructions."}</p>
           <Challenge key={attempt} />
