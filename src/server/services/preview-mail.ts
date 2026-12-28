@@ -1,4 +1,5 @@
 export function allowRecipient(address: string) {
+  if (process.env.BRAINWORKS_NETLIFY_TEST === "true") return false;
   if (process.env.VERCEL_ENV !== "preview") return true;
   const inbox = process.env.PREVIEW_TEST_INBOX?.trim().toLowerCase();
   return Boolean(inbox && address.trim().toLowerCase() === inbox);

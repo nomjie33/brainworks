@@ -3,6 +3,11 @@ import { allowRecipient, mailSubject, receiptBody } from "@/server/services/prev
 afterEach(() => {
   vi.unstubAllEnvs();
 });
+it("never sends mail from the Netlify hosting test, even with an approved inbox", () => {
+  vi.stubEnv("BRAINWORKS_NETLIFY_TEST", "true");
+  vi.stubEnv("PREVIEW_TEST_INBOX", "user@example.invalid");
+  expect(allowRecipient("user@example.invalid")).toBe(false);
+});
 it("blocks preview mail without an exact test inbox and labels messages", () => {
   vi.stubEnv("VERCEL_ENV", "preview");
   vi.stubEnv("PREVIEW_TEST_INBOX", "");

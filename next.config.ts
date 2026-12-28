@@ -2,6 +2,12 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  ...(process.env.BRAINWORKS_NETLIFY_TEST === "true" && {
+    env: {
+      BRAINWORKS_NETLIFY_TEST: "true",
+      BRAINWORKS_TEST_COMMIT: process.env.COMMIT_REF?.slice(0, 7) ?? "local",
+    },
+  }),
   turbopack: { root: process.cwd() },
   async headers() {
     return [
