@@ -1,0 +1,20 @@
+import { adminRead } from "@/server/repositories/admin.repository";
+import { adminCommand } from "@/schemas/admin";
+export async function dashboard(query: unknown, pricing: boolean) {
+  try {
+    if (pricing) {
+      const rates = await adminRead({ kind: "rates" });
+      const settings = await adminRead({ kind: "settings" });
+      if ("offerings" in rates && "paymentInstructions" in settings)
+        return { kind: "pricing" as const, ...rates, ...settings };
+    } else {
+      const cmd = adminCommand.parse({ ...(query as object), kind: "list" });
+      if (cmd.kind !== "list") return null;
+      const result = await adminRead(cmd);
+      if ("enrollments" in result) return { kind: "list" as const, ...result, offset: cmd.offset };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
