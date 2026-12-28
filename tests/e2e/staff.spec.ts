@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { randomUUID, createHash } from "node:crypto";
 import { Client } from "pg";
 test("local staff callback, role checks, logout and replay denial", async ({ page, baseURL }) => {
+  test.setTimeout(90000);
   test.skip(
     process.env.LOCAL_AUTH_FIXTURES !== "true",
     "Requires a disposable local auth database",
@@ -40,10 +41,22 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       const link =
         "/api/auth/callback/resend?" +
         new URLSearchParams({ token, email, callbackUrl: baseURL + "/staff" });
-      await page.goto(link);
+      const callback = await page.request.get(link, { maxRedirects: 0 });
+      expect(callback.status()).toBe(302);
+      expect(callback.headers()["referrer-policy"]).toBe("no-referrer");
+      expect(callback.headers()["cache-control"]).toContain("no-store");
+      await page.goto(callback.headers().location);
       await expect(page).toHaveURL(baseURL + "/" + role);
       expect((await page.request.get("/api/" + role + "/me")).status()).toBe(200);
       expect((await page.request.get("/api/" + other + "/me")).status()).toBe(403);
+      if (role === "tutor") {
+        for (const path of ["enrollments", "offerings", "settings"]) {
+          expect((await page.request.get("/api/admin/" + path)).status()).toBe(403);
+        }
+        await page.goto("/admin");
+        await expect(page.getByLabel("Student or reference")).toHaveCount(0);
+        await page.goto("/tutor");
+      }
       if (role === "admin") {
         const key = randomUUID();
         await db.query(
@@ -51,9 +64,28 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           [key],
         );
         await page.getByLabel("Student or reference").fill(key);
-        await page.getByRole("button", { name: "Search" }).click();
+        const search = page.getByRole("button", { name: "Search" });
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("combobox", { name: "Status" })).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(search).toBeFocused();
+        await page.keyboard.press("Enter");
         await expect(page.getByText(key, { exact: false })).toBeVisible();
+        const filter = page.getByRole("combobox", { name: "Status" });
+        await filter.selectOption("PAYMENT_CONFIRMED");
+        await search.click();
+        await expect(page.getByText(/No matching enrollments/)).toBeVisible();
+        await filter.selectOption("");
+        await search.click();
         await page.getByText("Record payment").click();
+        const viewport = page.viewportSize()!;
+        for (const width of [viewport.width, 768, 1280]) {
+          await page.setViewportSize({ width, height: 900 });
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+          ).toBe(true);
+        }
+        await page.setViewportSize(viewport);
         await page.getByLabel("Amount received (PHP)").fill("451.25");
         await page.getByLabel("Method").fill("Test transfer");
         await page.getByLabel("Payment reference").fill("TEST");
@@ -79,6 +111,10 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       }
       const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("session-token"));
       expect(cookie?.httpOnly).toBe(true);
+      expect(cookie?.sameSite).toBe("Lax");
+      expect(cookie?.path).toBe("/");
+      const profile = await page.request.get("/api/" + role + "/me");
+      expect(profile.headers()["cache-control"]).toContain("no-store");
       await page.getByRole("button", { name: "Sign out" }).click();
       await expect(page).toHaveURL(/\/login$/);
       await page.goto(link);
