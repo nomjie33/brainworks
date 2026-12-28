@@ -41,3 +41,23 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:unit
       - run: npm run test:integration
+      - run: npx playwright install --with-deps chromium
+      - name: Exercise enrollment, staff access and both receipts in disposable Postgres
+        env:
+          DATABASE_URL: postgresql://brainworks:brainworks@127.0.0.1:5432/brainworks
+          AUTH_URL: http://localhost:3000
+          AUTH_TRUST_HOST: "true"
+          FLAG_PUBLIC_ENROLLMENT: "true"
+          FLAG_ADMIN_PORTAL: "true"
+          FLAG_TUTOR_PORTAL: "true"
+          ENABLE_STAFF_EMAIL: "false"
+          ENABLE_PAYMENT_EMAIL: "false"
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: fixture
+          LOCAL_AUTH_FIXTURES: "true"
+          LOCAL_RECEIPT_FIXTURES: "true"
+          TEST_ENROLLMENT_FIXTURES: "true"
+        run: |
+          export AUTH_SECRET="$(openssl rand -hex 32)"
+          npm run db:seed
+          npm run build
+          npx playwright test --workers=1 --retries=0

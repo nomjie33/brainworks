@@ -16,6 +16,7 @@ Object.assign(env, {
   UPSTASH_REDIS_REST_URL: "https://limiter.invalid",
   UPSTASH_REDIS_REST_TOKEN: "local-only",
   ENABLE_ENROLLMENT_EMAIL: "true",
+  ENABLE_PAYMENT_EMAIL: "true",
   RESEND_API_KEY: "local-only",
   EMAIL_FROM: "fixture@example.invalid",
 });
@@ -30,6 +31,17 @@ globalThis.fetch = async (input, init) => {
   }
   if (url.href === "https://api.resend.com/emails") {
     const mail = JSON.parse(init.body);
+    if (mail.to === "student@example.invalid" && mail.subject === "Brainworks · Payment received") {
+      const key = new Headers(init.headers).get("Idempotency-Key");
+      if (
+        !key?.startsWith("E2/") ||
+        !mail.text.includes("Amount received: PHP 451.25") ||
+        !mail.text.includes("Payment date: 2025-01-01 (Manila)") ||
+        !mail.text.includes("tutor details")
+      )
+        return new Response(null, { status: 400 });
+      return Response.json({ id: "local-payment" });
+    }
     if (
       !/^fixture-[a-f0-9-]+@example\.invalid$/.test(mail.to) ||
       !mail.text.includes("Algebra") ||
