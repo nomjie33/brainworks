@@ -133,3 +133,24 @@ it("assigns once, shortens the final session and rolls back a full branch", asyn
   );
   expect((await db.query("SELECT * FROM sessions WHERE enrollment_id='other'")).rowCount).toBe(0);
 });
+it("serializes the final place, allows touching intervals and excludes online bookings", async () => {
+  await db.query(
+    "INSERT INTO branches(id,name,address,capacity) VALUES ('race','Demo','Sample',2)",
+  );
+  const book = (id: string) => request("mentor", id, "POST");
+  for (const key of ["seat", "left", "right", "adjacent", "online", "closed"]) {
+    await add(key);
+    await db.query("UPDATE enrollments SET branch_id='race' WHERE id=$1", [key]);
+  }
+  expect((await book("seat")).status).toBe(200);
+  const race = await Promise.all([book("left"), book("right")]);
+  expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await db.query("SELECT id FROM sessions WHERE branch_id='race'")).rowCount).toBe(6);
+  await db.query("UPDATE slots SET start_minute=660,end_minute=720 WHERE enrollment_id='adjacent'");
+  expect((await book("adjacent")).status).toBe(200);
+  await db.query("UPDATE enrollments SET delivery_mode='ONLINE',branch_id=null WHERE id='online'");
+  expect((await book("online")).status).toBe(200);
+  await db.query("UPDATE branches SET active=false WHERE id='race'");
+  await db.query("UPDATE slots SET start_minute=720,end_minute=780 WHERE enrollment_id='closed'");
+  expect((await (await book("closed")).json()).error.code).toBe("BRANCH_FULL");
+});

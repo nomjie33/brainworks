@@ -16,7 +16,22 @@ const amount = z
       .regex(/^\d{1,8}(\.\d{1,2})?$/)
       .refine((n) => Number(n) > 0),
   );
+const branch = {
+  name: text,
+  address: z.string().trim().min(1).max(500),
+  capacity: z.number().int().positive().max(2147483647),
+  active: z.boolean(),
+};
 export const adminCommand = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("branches") }),
+  z
+    .object({ kind: z.literal("createBranch"), ...branch, active: branch.active.default(true) })
+    .strict(),
+  z
+    .object(branch)
+    .partial()
+    .extend({ kind: z.literal("editBranch"), id: text })
+    .strict(),
   z.object({
     kind: z.literal("list"),
     q: z.string().trim().max(160).default(""),

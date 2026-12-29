@@ -29,11 +29,16 @@ export async function adminRequest(request: Request, kind: AdminCommand["kind"],
         "INVALID_FIELDS",
         "Check " +
           parsed.error.issues.map((i) => i.path.join(".")).join(", ") +
-          ". Use a positive amount and a payment date no later than now.",
+          (kind === "payment"
+            ? ". Use a positive amount and a payment date no later than now."
+            : "."),
       );
     const cmd = parsed.data;
     const data =
-      cmd.kind === "list" || cmd.kind === "settings" || cmd.kind === "rates"
+      cmd.kind === "branches" ||
+      cmd.kind === "list" ||
+      cmd.kind === "settings" ||
+      cmd.kind === "rates"
         ? await adminRead(cmd)
         : await adminWrite(access.staff.id, cmd);
     if (cmd.kind === "payment") {
@@ -46,6 +51,12 @@ export async function adminRequest(request: Request, kind: AdminCommand["kind"],
     return Response.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof AdminConflict) {
+      if (error.message === "CAPACITY_TOO_LOW")
+        return fail(
+          409,
+          error.message,
+          "Capacity is below the number of simultaneous bookings. Move those sessions first.",
+        );
       if (error.message === "INVALID_STATE")
         return fail(
           409,

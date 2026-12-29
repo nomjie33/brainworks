@@ -10,9 +10,15 @@ export type RequestRow = {
   paymentAmount: string | null;
   minutes: number;
 };
-export function adminRead(command: Extract<AdminCommand, { kind: "list" | "settings" | "rates" }>) {
+export function adminRead(
+  command: Extract<AdminCommand, { kind: "branches" | "list" | "settings" | "rates" }>,
+) {
   const db = getPool();
   switch (command.kind) {
+    case "branches":
+      return db
+        .query("SELECT id,name,address,capacity,active FROM branches ORDER BY name,id")
+        .then((r) => ({ branches: r.rows }));
     case "list":
       return db
         .query<RequestRow>(
@@ -37,7 +43,10 @@ export function adminRead(command: Extract<AdminCommand, { kind: "list" | "setti
 }
 export async function adminWrite(
   actor: string,
-  command: Extract<AdminCommand, { kind: "payment" | "instructions" | "rate" }>,
+  command: Extract<
+    AdminCommand,
+    { kind: "createBranch" | "editBranch" | "payment" | "instructions" | "rate" }
+  >,
 ) {
   const db = await getPool().connect();
   try {
@@ -51,7 +60,46 @@ export async function adminWrite(
     )
       throw new AdminConflict("FORBIDDEN");
     let before, after, entity, id;
-    if (command.kind === "payment") {
+    if (command.kind === "createBranch") {
+      entity = "branch";
+      before = null;
+      after = (
+        await db.query(
+          "INSERT INTO branches(name,address,capacity,active) VALUES ($1,$2,$3,$4) RETURNING id,name,address,capacity,active",
+          [command.name, command.address, command.capacity, command.active],
+        )
+      ).rows[0];
+      id = after.id;
+    } else if (command.kind === "editBranch") {
+      entity = "branch";
+      id = command.id;
+      before = (
+        await db.query(
+          "SELECT id,name,address,capacity,active FROM branches WHERE id=$1 FOR UPDATE",
+          [id],
+        )
+      ).rows[0];
+      if (!before) throw new AdminConflict("NOT_FOUND");
+      if (command.capacity !== undefined && command.capacity < before.capacity) {
+        // Group simultaneous arrivals and departures before counting occupancy.
+        const overflow = await db.query(
+          `WITH bookings AS (
+          SELECT starts_at,ends_at FROM sessions WHERE branch_id=$1 AND cancelled_at IS NULL AND ends_at>now()
+        ), events AS (
+          SELECT starts_at AS t,1 AS delta FROM bookings UNION ALL SELECT ends_at,-1 FROM bookings
+        ), peaks AS (SELECT sum(sum(delta)) OVER(ORDER BY t) AS occupied FROM events GROUP BY t)
+        SELECT 1 FROM peaks WHERE occupied>$2 LIMIT 1`,
+          [id, command.capacity],
+        );
+        if (overflow.rowCount) throw new AdminConflict("CAPACITY_TOO_LOW");
+      }
+      after = (
+        await db.query(
+          "UPDATE branches SET name=coalesce($2,name),address=coalesce($3,address),capacity=coalesce($4,capacity),active=coalesce($5,active) WHERE id=$1 RETURNING id,name,address,capacity,active",
+          [id, command.name, command.address, command.capacity, command.active],
+        )
+      ).rows[0];
+    } else if (command.kind === "payment") {
       entity = "enrollment";
       id = command.id;
       before = (await db.query("SELECT status FROM enrollments WHERE id=$1 FOR UPDATE", [id]))

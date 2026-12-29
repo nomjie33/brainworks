@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { it, beforeAll, afterAll, expect, vi } from "vitest";
 import { migrate } from "../../scripts/migrations.mjs";
 import { GET as list } from "@/app/api/admin/enrollments/route";
+import * as branches from "@/app/api/admin/branches/route";
 import { POST } from "@/app/api/admin/enrollments/[id]/confirm-payment/route";
 import { GET as settings, PUT } from "@/app/api/admin/settings/route";
 import { GET as rates, PATCH } from "@/app/api/admin/offerings/route";
@@ -16,6 +17,33 @@ let actor: string | undefined;
 vi.mock("@/server/services/auth", () => ({ auth: async () => ({ user: { id: actor } }) }));
 vi.mock("@/lib/env", () => ({ getEnv: () => ({ FLAG_ADMIN_PORTAL: true }) }));
 const origin = "https://example.invalid";
+it("restricts location changes, protects existing capacity and records edits", async () => {
+  actor = "mentor";
+  const data = { name: "Demo", address: "Test Street", capacity: 2 };
+  expect((await branches.POST(req("POST", data))).status).toBe(403);
+  actor = "admin";
+  expect((await branches.POST(req("POST", { ...data, capacity: 0 }))).status).toBe(422);
+  const { id } = await (await branches.POST(req("POST", data))).json();
+  expect(id).toBeTruthy();
+  await db.query("UPDATE enrollments SET purchased_minutes=240 WHERE id='assigned'");
+  await db.query(
+    `INSERT INTO sessions(enrollment_id,tutor_id,starts_at,ends_at,lesson,delivery_mode,branch_id,source)
+SELECT 'assigned','mentor',now()+interval '1 month'+t,now()+interval '1 month'+t+interval '1 hour','Demo','IN_PERSON',$1,'GENERATED' FROM unnest(ARRAY[interval '0 min',interval '30 min']) AS offsets(t)`,
+    [id],
+  );
+  const update = (fields: object) => branches.PATCH(req("PATCH", { id, ...fields }));
+  expect((await update({ capacity: 1 })).status).toBe(409);
+  expect(await (await update({ active: false, name: "Closed" })).json()).toMatchObject({
+    capacity: 2,
+    active: false,
+    name: "Closed",
+  });
+  expect((await (await branches.GET(req())).json()).branches).toContainEqual(
+    expect.objectContaining({ id, active: false }),
+  );
+  expect((await db.query("SELECT id FROM audit_log WHERE entity_id=$1", [id])).rowCount).toBe(2);
+  actor = undefined;
+});
 function req(method = "GET", body?: unknown, path = "") {
   return new Request(origin + "/" + path, {
     method,
@@ -97,8 +125,8 @@ it("queues and audits exactly one payment under contention", async () => {
       status: "PAYMENT_CONFIRMED",
     },
   ]);
-  for (const table of ["email_log", "audit_log"])
-    expect((await db.query("SELECT * FROM " + table)).rows).toHaveLength(1);
+  expect((await db.query("SELECT * FROM email_log")).rows).toHaveLength(1);
+  expect((await db.query("SELECT * FROM audit_log WHERE action='payment'")).rows).toHaveLength(1);
 });
 it("changes the current rate and instructions without rewriting historical rates", async () => {
   actor = "admin";
