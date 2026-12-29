@@ -4,11 +4,7 @@ import { useRef, useState } from "react";
 import { planSchedule, type WeeklySlot, type Cadence } from "@/domain";
 import type { Options } from "@/server/services/enrollment-options.service";
 const steps = ["Details", "Program", "Schedule", "Review"];
-const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const times = Array.from({ length: 37 }, (_, i) => 360 + i * 30);
-const clock = (m: number) =>
-  String(Math.floor(m / 60)).padStart(2, "0") + ":" + (m % 60 ? "30" : "00");
-const slot = { dayOfWeek: 1, startMinute: 960, endMinute: 1020 };
+import { SlotEditor, slot, days, clock } from "../SlotEditor";
 const money = (cents: number) =>
   new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(
     Math.round(cents) / 100,
@@ -61,9 +57,6 @@ export default function Wizard({ data }: { data: Options }) {
     setStep(next);
     requestAnimationFrame(() => heading.current?.focus());
   };
-  function edit(index: number, patch: Partial<WeeklySlot>) {
-    setSlots(slots.map((s, i) => (i === index ? { ...s, ...patch } : s)));
-  }
   async function advance(form: HTMLFormElement) {
     if (step === 1 && !ids.length) return fail("Select at least one program.");
     if (step === 1 && ids.some((id) => data.rates[id] == null))
@@ -286,49 +279,7 @@ export default function Wizard({ data }: { data: Options }) {
             )}
           </div>
           <p>Manila time (UTC+8) · 06:00 to midnight</p>
-          {slots.map((s, i) => (
-            <fieldset key={i}>
-              <legend>Slot {i + 1}</legend>
-              <div className="fields">
-                <label>
-                  Day
-                  <select
-                    value={s.dayOfWeek}
-                    onChange={(e) => edit(i, { dayOfWeek: +e.target.value })}
-                  >
-                    {days.map((d, j) => (
-                      <option key={d} value={j + 1}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {(["startMinute", "endMinute"] as const).map((k) => (
-                  <label key={k}>
-                    {k === "startMinute" ? "From" : "To"}
-                    <select value={s[k]} onChange={(e) => edit(i, { [k]: +e.target.value })}>
-                      {times.map((t) => (
-                        <option key={t} value={t}>
-                          {clock(t)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
-                {slots.length > 1 && (
-                  <button type="button" onClick={() => setSlots(slots.filter((_, j) => j !== i))}>
-                    Remove slot {i + 1}
-                  </button>
-                )}
-              </div>
-            </fieldset>
-          ))}
-          <button
-            type="button"
-            onClick={() => setSlots([...slots, { ...slot, dayOfWeek: (slots.length % 7) + 1 }])}
-          >
-            + Add time slot
-          </button>
+          <SlotEditor slots={slots} setSlots={setSlots} />{" "}
           {!plan.ok && info.hours && info.startDate && (
             <p role="status">{plan.issues[0].message}</p>
           )}
