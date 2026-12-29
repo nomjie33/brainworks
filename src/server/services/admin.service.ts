@@ -34,7 +34,11 @@ export async function adminRequest(request: Request, kind: AdminCommand["kind"],
             : "."),
       );
     const cmd = parsed.data;
+    if ("id" in cmd && Object.keys(cmd).length === 2)
+      return fail(422, "INVALID_FIELDS", "Choose at least one change.");
     const data =
+      cmd.kind === "tutors" ||
+      cmd.kind === "categories" ||
       cmd.kind === "branches" ||
       cmd.kind === "list" ||
       cmd.kind === "settings" ||
@@ -51,6 +55,8 @@ export async function adminRequest(request: Request, kind: AdminCommand["kind"],
     return Response.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof AdminConflict) {
+      if (error.message === "DUPLICATE")
+        return fail(409, error.message, "This email or name is already registered.");
       if (error.message === "CAPACITY_TOO_LOW")
         return fail(
           409,

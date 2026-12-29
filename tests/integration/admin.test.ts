@@ -7,6 +7,10 @@ import * as branches from "@/app/api/admin/branches/route";
 import { POST } from "@/app/api/admin/enrollments/[id]/confirm-payment/route";
 import { GET as settings, PUT } from "@/app/api/admin/settings/route";
 import { GET as rates, PATCH } from "@/app/api/admin/offerings/route";
+import * as tutors from "@/app/api/admin/tutors/route";
+import * as categories from "@/app/api/admin/offering-categories/route";
+import { POST as createOffering } from "@/app/api/admin/offerings/route";
+import { readTutors, readOfferings } from "@/server/repositories/catalog.repository";
 const schema = "payments_" + randomUUID().replaceAll("-", "");
 const db = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -140,9 +144,48 @@ it("changes the current rate and instructions without rewriting historical rates
   expect((await (await rates(req())).json()).offerings).toContainEqual({
     id: "help",
     name: "Homework help",
+    categoryId: "general",
+    active: true,
     hourlyRate: "501.25",
   });
   expect(
     (await db.query("SELECT hourly_rate FROM enrollments WHERE id='new'")).rows[0].hourly_rate,
   ).toBe("400.00");
+});
+it("protects staff roles, removes inactive entries from enrollment and revokes access", async () => {
+  actor = "mentor";
+  const input = { name: "Demo Teacher", email: "directory@example.invalid" };
+  expect((await tutors.POST(req("POST", input))).status).toBe(403);
+  actor = "admin";
+  expect((await tutors.POST(req("POST", { ...input, role: "ADMIN" }))).status).toBe(422);
+  expect((await tutors.PATCH(req("PATCH", { id: "admin", active: false }))).status).toBe(404);
+  const { id } = await (await tutors.POST(req("POST", input))).json();
+  expect((await tutors.POST(req("POST", input))).status).toBe(409);
+  expect(await readTutors()).toContainEqual({ id, name: input.name });
+  await db.query(
+    "INSERT INTO staff_sessions(digest,staff_id,expires) VALUES('fixture',$1,now()+interval '1 hour')",
+    [id],
+  );
+  await db.query(
+    "INSERT INTO login_tokens(identifier,token,staff_id,expires) VALUES($1,'fixture',$2,now()+interval '1 hour')",
+    [input.email, id],
+  );
+  expect((await tutors.PATCH(req("PATCH", { id, active: false }))).status).toBe(200);
+  expect((await readTutors()).some((t) => t.id === id)).toBe(false);
+  for (const table of ["staff_sessions", "login_tokens"])
+    expect((await db.query("SELECT 1 FROM " + table + " WHERE staff_id=$1", [id])).rowCount).toBe(
+      0,
+    );
+  const group = await (await categories.POST(req("POST", { name: "Test group" }))).json();
+  const offering = await (
+    await createOffering(
+      req("POST", { categoryId: group.id, name: "Test subject", hourlyRate: "500" }),
+    )
+  ).json();
+  expect((await readOfferings()).find((c) => c.id === group.id)?.offerings).toEqual([
+    { id: offering.id, name: "Test subject" },
+  ]);
+  expect((await PATCH(req("PATCH", { id: offering.id, active: false }))).status).toBe(200);
+  expect((await readOfferings()).some((c) => c.id === group.id)).toBe(false);
+  expect((await db.query("SELECT 1 FROM audit_log WHERE entity_id=$1", [id])).rowCount).toBe(2);
 });

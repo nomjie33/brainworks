@@ -22,7 +22,25 @@ const branch = {
   capacity: z.number().int().positive().max(2147483647),
   active: z.boolean(),
 };
+const entry = { name: text, active: z.boolean().default(true) };
+const change = { id: text, name: text.optional(), active: z.boolean().optional() };
 export const adminCommand = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("tutors") }),
+  z.object({ kind: z.literal("categories") }),
+  z.strictObject({
+    kind: z.literal("createTutor"),
+    ...entry,
+    email: z.email().max(254).toLowerCase(),
+  }),
+  z.strictObject({ kind: z.literal("editTutor"), ...change }),
+  z.strictObject({ kind: z.literal("createCategory"), ...entry }),
+  z.strictObject({ kind: z.literal("editCategory"), ...change }),
+  z.strictObject({
+    kind: z.literal("createOffering"),
+    ...entry,
+    categoryId: text,
+    hourlyRate: amount,
+  }),
   z.object({ kind: z.literal("branches") }),
   z
     .object({ kind: z.literal("createBranch"), ...branch, active: branch.active.default(true) })
@@ -44,7 +62,12 @@ export const adminCommand = z.discriminatedUnion("kind", [
     kind: z.literal("instructions"),
     paymentInstructions: z.string().trim().min(1).max(4000),
   }),
-  z.object({ kind: z.literal("rate"), id: text, hourlyRate: amount }),
+  z.strictObject({
+    kind: z.literal("rate"),
+    ...change,
+    hourlyRate: amount.optional(),
+    categoryId: text.optional(),
+  }),
   z.object({
     kind: z.literal("payment"),
     id: text,

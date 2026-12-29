@@ -11,10 +11,25 @@ export type RequestRow = {
   minutes: number;
 };
 export function adminRead(
-  command: Extract<AdminCommand, { kind: "branches" | "list" | "settings" | "rates" }>,
+  command: Extract<
+    AdminCommand,
+    { kind: "tutors" | "categories" | "branches" | "list" | "settings" | "rates" }
+  >,
 ) {
   const db = getPool();
   switch (command.kind) {
+    case "tutors":
+      return db
+        .query<{ id: string; name: string; email: string; active: boolean }>(
+          "SELECT id,name,email,active FROM staff WHERE role='TUTOR' ORDER BY name,id",
+        )
+        .then((r) => ({ tutors: r.rows }));
+    case "categories":
+      return db
+        .query<{ id: string; name: string; active: boolean }>(
+          "SELECT id,name,active FROM categories ORDER BY sort_order,name,id",
+        )
+        .then((r) => ({ categories: r.rows }));
     case "branches":
       return db
         .query<{ id: string; name: string; address: string; capacity: number; active: boolean }>(
@@ -37,8 +52,14 @@ export function adminRead(
         .then((r) => ({ paymentInstructions: r.rows[0]?.value ?? "" }));
     case "rates":
       return db
-        .query<{ id: string; name: string; hourlyRate: string | null }>(
-          'SELECT id,name,hourly_rate AS "hourlyRate" FROM offerings ORDER BY name,id',
+        .query<{
+          id: string;
+          name: string;
+          hourlyRate: string | null;
+          categoryId: string;
+          active: boolean;
+        }>(
+          'SELECT id,name,hourly_rate AS "hourlyRate",category_id AS "categoryId",active FROM offerings ORDER BY name,id',
         )
         .then((r) => ({ offerings: r.rows }));
   }
@@ -47,7 +68,19 @@ export async function adminWrite(
   actor: string,
   command: Extract<
     AdminCommand,
-    { kind: "createBranch" | "editBranch" | "payment" | "instructions" | "rate" }
+    {
+      kind:
+        | "createTutor"
+        | "editTutor"
+        | "createCategory"
+        | "editCategory"
+        | "createOffering"
+        | "createBranch"
+        | "editBranch"
+        | "payment"
+        | "instructions"
+        | "rate";
+    }
   >,
 ) {
   const db = await getPool().connect();
@@ -62,7 +95,60 @@ export async function adminWrite(
     )
       throw new AdminConflict("FORBIDDEN");
     let before, after, entity, id;
-    if (command.kind === "createBranch") {
+    if (
+      command.kind === "createTutor" ||
+      command.kind === "createCategory" ||
+      command.kind === "createOffering"
+    ) {
+      before = null;
+      if (command.kind === "createTutor") {
+        entity = "tutor";
+        after = (
+          await db.query(
+            "INSERT INTO staff(name,email,active,role) VALUES($1,$2,$3,'TUTOR') RETURNING id,name,email,active",
+            [command.name, command.email, command.active],
+          )
+        ).rows[0];
+      } else if (command.kind === "createCategory") {
+        entity = "category";
+        after = (
+          await db.query(
+            "INSERT INTO categories(name,active) VALUES($1,$2) RETURNING id,name,active",
+            [command.name, command.active],
+          )
+        ).rows[0];
+      } else {
+        entity = "offering";
+        after = (
+          await db.query(
+            "INSERT INTO offerings(name,active,category_id,hourly_rate) SELECT $1,$2,id,$4 FROM categories WHERE id=$3 AND active RETURNING *",
+            [command.name, command.active, command.categoryId, command.hourlyRate],
+          )
+        ).rows[0];
+        if (!after) throw new AdminConflict("NOT_FOUND");
+      }
+      id = after.id;
+    } else if (command.kind === "editTutor" || command.kind === "editCategory") {
+      id = command.id;
+      const tutor = command.kind === "editTutor";
+      entity = tutor ? "tutor" : "category";
+      const table = tutor ? "staff" : "categories";
+      const where = tutor ? "id=$1 AND role='TUTOR'" : "id=$1";
+      before = (
+        await db.query(`SELECT id,name,active FROM ${table} WHERE ${where} FOR UPDATE`, [id])
+      ).rows[0];
+      if (!before) throw new AdminConflict("NOT_FOUND");
+      after = (
+        await db.query(
+          `UPDATE ${table} SET name=coalesce($2,name),active=coalesce($3,active) WHERE ${where} RETURNING id,name,active`,
+          [id, command.name, command.active],
+        )
+      ).rows[0];
+      if (tutor && !after.active) {
+        await db.query("DELETE FROM login_tokens WHERE staff_id=$1", [id]);
+        await db.query("DELETE FROM staff_sessions WHERE staff_id=$1", [id]);
+      }
+    } else if (command.kind === "createBranch") {
       entity = "branch";
       before = null;
       after = (
@@ -125,14 +211,13 @@ export async function adminWrite(
     } else if (command.kind === "rate") {
       entity = "offering";
       id = command.id;
-      before = (await db.query("SELECT hourly_rate FROM offerings WHERE id=$1 FOR UPDATE", [id]))
-        .rows[0];
+      before = (await db.query("SELECT * FROM offerings WHERE id=$1 FOR UPDATE", [id])).rows[0];
       if (!before) throw new AdminConflict("NOT_FOUND");
       after = (
-        await db.query("UPDATE offerings SET hourly_rate=$2 WHERE id=$1 RETURNING hourly_rate", [
-          id,
-          command.hourlyRate,
-        ])
+        await db.query(
+          "UPDATE offerings SET hourly_rate=coalesce($2,hourly_rate),name=coalesce($3,name),active=coalesce($4,active),category_id=coalesce($5,category_id) WHERE id=$1 RETURNING *",
+          [id, command.hourlyRate, command.name, command.active, command.categoryId],
+        )
       ).rows[0];
     } else {
       entity = "setting";
@@ -154,6 +239,10 @@ export async function adminWrite(
     return { id, ...after };
   } catch (e) {
     await db.query("ROLLBACK");
+    if (e instanceof Error && "code" in e) {
+      if (e.code === "23505") throw new AdminConflict("DUPLICATE");
+      if (e.code === "23503") throw new AdminConflict("NOT_FOUND");
+    }
     throw e;
   } finally {
     db.release();
