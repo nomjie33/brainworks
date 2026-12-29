@@ -14,14 +14,15 @@ export async function assignedNames(tutor: string) {
     )
   ).rows;
 }
-const slots = `(SELECT json_agg(json_build_object('dayOfWeek',day_of_week,'startMinute',start_minute,'endMinute',end_minute) ORDER BY day_of_week,start_minute) FROM slots WHERE enrollment_id=e.id AND effective_from IS NULL)`;
+const revision = "(SELECT max(effective_from) FROM slots WHERE enrollment_id=e.id)";
+const slots = `(SELECT json_agg(json_build_object('dayOfWeek',day_of_week,'startMinute',start_minute,'endMinute',end_minute) ORDER BY day_of_week,start_minute) FROM slots WHERE enrollment_id=e.id AND effective_from IS NOT DISTINCT FROM ${revision})`;
 const programs = `(SELECT string_agg(o.name,', ' ORDER BY o.name) FROM enrollment_offerings eo JOIN offerings o ON eo.offering_id=o.id WHERE eo.enrollment_id=e.id)`;
 export async function readPool(tutor: string, id?: string) {
   const contact = id
     ? ",s.last_name,s.email,s.phone,s.guardian_name,s.guardian_email,s.guardian_phone,e.notes"
     : "";
   const { rows } = await getPool().query(
-    `SELECT e.id,s.first_name,s.grade_level,e.delivery_mode,b.name AS branch,e.purchased_minutes,e.cadence,e.start_date::text,
+    `SELECT e.id,s.first_name,s.grade_level,e.delivery_mode,b.name AS branch,(SELECT available_minutes FROM balances WHERE enrollment_id=e.id) AS purchased_minutes,e.cadence,coalesce(${revision},e.start_date)::text AS start_date,
  p.name AS preference,coalesce(e.preferred_tutor_id=$1,false) AS requested,
  ${slots} AS slots,${programs} AS programs ${contact}
  FROM enrollments e JOIN students s ON e.student_id=s.id
@@ -50,28 +51,34 @@ export async function claimStudent(tutor: string, id: string) {
     } = await db.query(
       `UPDATE enrollments e SET tutor_id=$1,status='ASSIGNED',assigned_at=now()
  WHERE e.id=$2 AND ${eligible}
- RETURNING e.start_date::text,e.cadence,e.purchased_minutes,e.delivery_mode,e.branch_id,${slots} AS slots,${programs} AS lesson`,
+ RETURNING e.start_date::text,e.cadence,e.delivery_mode,e.branch_id,${slots} AS slots,${programs} AS lesson,${revision}::text AS revision`,
       [tutor, id],
     );
     if (!e) return "ALREADY_ASSIGNED";
     const pattern: WeeklySlot[] = e.slots;
-    const startDate = parseLocalDate(e.start_date);
+    const startDate = parseLocalDate(e.revision ?? e.start_date);
+    const {
+      rows: [balance],
+    } = await db.query("SELECT available_minutes FROM balances WHERE enrollment_id=$1", [id]);
+    if (!balance?.available_minutes) return "INVALID_SCHEDULE";
     if (!startDate || !pattern?.length || !e.lesson) return "INVALID_SCHEDULE";
     const sessions = generateSessions({
       slots: pattern,
       startDate,
       cadence: e.cadence,
-      budgetMinutes: e.purchased_minutes,
+      budgetMinutes: balance.available_minutes,
+      resumeAfter: e.revision ? new Date() : undefined,
       timeZone: "Asia/Manila",
     });
     const starts = sessions.map((s) => s.startsAt),
       ends = sessions.map((s) => s.endsAt);
     if (!(await hasCapacity(db, e.branch_id, starts, ends))) return "BRANCH_FULL";
-    await db.query(
-      `INSERT INTO slots(enrollment_id,effective_from,day_of_week,start_minute,end_minute)
+    if (!e.revision)
+      await db.query(
+        `INSERT INTO slots(enrollment_id,effective_from,day_of_week,start_minute,end_minute)
  SELECT enrollment_id,$2,day_of_week,start_minute,end_minute FROM slots WHERE enrollment_id=$1 AND effective_from IS NULL`,
-      [id, e.start_date],
-    );
+        [id, e.start_date],
+      );
     await db.query(
       `INSERT INTO sessions(enrollment_id,tutor_id,starts_at,ends_at,lesson,delivery_mode,branch_id,source,created_by_id)
  SELECT $1,$2,a,b,$3,$4,$5,'GENERATED',$2 FROM unnest($6::timestamptz[],$7::timestamptz[]) AS span(a,b)`,
