@@ -5,7 +5,12 @@ import { redirect, notFound } from "next/navigation";
 import { getEnv } from "@/lib/env";
 import { statuses } from "@/schemas/admin";
 import Editor from "./editor";
-import { dashboard, branchDashboard } from "@/server/services/dashboard.service";
+import {
+  dashboard,
+  branchDashboard,
+  directoryDashboard,
+} from "@/server/services/dashboard.service";
+import Directory from "./Directory";
 import BranchEditor from "./Branches";
 import "./admin.css";
 export default async function Portal({
@@ -20,7 +25,9 @@ export default async function Portal({
   const { q = "", status = "", view, offset = "0" } = await searchParams;
   const pricing = view === "pricing";
   const locations = view === "branches" ? await branchDashboard() : null;
-  const data = locations ? null : await dashboard({ q, status, offset }, pricing);
+  const directory = view === "directory" ? await directoryDashboard() : null;
+  const data =
+    locations || view === "directory" ? null : await dashboard({ q, status, offset }, pricing);
   const page = (skip: number) =>
     "/admin?" + new URLSearchParams({ q, status, offset: String(skip) });
   return (
@@ -30,7 +37,10 @@ export default async function Portal({
           <i>B</i>rainworks
         </div>
         <nav aria-label="Admin">
-          <Link href="/admin" aria-current={!pricing && !locations ? "page" : undefined}>
+          <Link
+            href="/admin"
+            aria-current={!pricing && !locations && view !== "directory" ? "page" : undefined}
+          >
             Enrollments
           </Link>
           <Link href="/admin?view=pricing" aria-current={pricing ? "page" : undefined}>
@@ -38,6 +48,12 @@ export default async function Portal({
           </Link>
           <Link href="/admin?view=branches" aria-current={locations ? "page" : undefined}>
             Branches
+          </Link>
+          <Link
+            href="/admin?view=directory"
+            aria-current={view === "directory" ? "page" : undefined}
+          >
+            Tutors & programs
           </Link>
         </nav>
         <form
@@ -52,9 +68,19 @@ export default async function Portal({
       <section>
         <header>
           <span>Administration · {result.staff.name}</span>
-          <h1>{locations ? "Branches" : pricing ? "Rates & payment" : "Enrollments"}</h1>
+          <h1>
+            {view === "directory"
+              ? "Tutors & programs"
+              : locations
+                ? "Branches"
+                : pricing
+                  ? "Rates & payment"
+                  : "Enrollments"}
+          </h1>
         </header>
-        {locations ? (
+        {directory ? (
+          <Directory {...directory} />
+        ) : locations ? (
           <>
             <p>
               Capacity is the number of simultaneous in-person sessions. Inactive branches keep

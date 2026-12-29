@@ -51,7 +51,14 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       expect((await page.request.get("/api/" + role + "/me")).status()).toBe(200);
       expect((await page.request.get("/api/" + other + "/me")).status()).toBe(403);
       if (role === "tutor") {
-        for (const path of ["enrollments", "offerings", "settings", "branches"]) {
+        for (const path of [
+          "enrollments",
+          "offerings",
+          "settings",
+          "branches",
+          "tutors",
+          "offering-categories",
+        ]) {
           expect((await page.request.get("/api/admin/" + path)).status()).toBe(403);
         }
         await page.goto("/admin");
@@ -403,6 +410,31 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await page.reload();
         await expect(edit.getByLabel("Booking status")).toHaveValue("no");
         await expect(edit.getByLabel("Capacity")).toHaveValue("3");
+        await page.getByRole("link", { name: "Tutors & programs" }).click();
+        for (const kind of ["Tutor", "Program"]) {
+          if (kind === "Program")
+            await page.getByRole("button", { name: "Programs", exact: true }).click();
+          const add = page.getByRole("form", { name: "New " + kind.toLowerCase() });
+          const label = kind + " " + key;
+          await add.getByLabel(kind + " name").fill(label);
+          if (kind === "Tutor") await add.getByLabel("Work email").fill(key + "@example.invalid");
+          else {
+            await add.getByLabel("Category").selectOption("cet");
+            await add.getByLabel("Hourly rate").fill("500");
+          }
+          await add.getByRole("button").press("Enter");
+          const row = page.getByRole("form", { name: label });
+          await row.getByLabel("Availability").selectOption("no");
+          page.once("dialog", (d) => d.accept());
+          await row.getByRole("button").click();
+          await expect(row.getByRole("status")).toHaveText("Saved");
+          const list = await page.request.get(
+            "/api/admin/" + (kind === "Tutor" ? "tutors" : "offerings"),
+          );
+          expect(Object.values(await list.json())[0]).toContainEqual(
+            expect.objectContaining({ name: label, active: false }),
+          );
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );

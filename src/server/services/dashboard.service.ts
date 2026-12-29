@@ -1,5 +1,18 @@
 import { adminRead } from "@/server/repositories/admin.repository";
 import { adminCommand } from "@/schemas/admin";
+export async function directoryDashboard() {
+  try {
+    const [t, c, o] = await Promise.all([
+      adminRead({ kind: "tutors" }),
+      adminRead({ kind: "categories" }),
+      adminRead({ kind: "rates" }),
+    ]);
+    if ("tutors" in t && "categories" in c && "offerings" in o) return { ...t, ...c, ...o };
+  } catch {
+    return null;
+  }
+  return null;
+}
 export async function dashboard(query: unknown, pricing: boolean) {
   try {
     if (pricing) {
