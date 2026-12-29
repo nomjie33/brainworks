@@ -181,6 +181,30 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await student.getByRole("button", { name: "Student details" }).click();
         await expect(page.getByRole("dialog")).toContainText("student@example.invalid");
         await page.keyboard.press("Escape");
+        const original = (
+          await db.query(
+            "SELECT id, (starts_at AT TIME ZONE 'Asia/Manila')::date::text AS monday FROM sessions WHERE enrollment_id=$1 ORDER BY starts_at",
+            [ids[0]],
+          )
+        ).rows;
+        const monday = original[0].monday;
+        const edited = await page.request.put("/api/tutor/students/" + ids[0] + "/schedule", {
+          headers: { origin: baseURL },
+          data: {
+            effectiveFrom: monday,
+            cadence: "WEEKLY",
+            slots: [{ dayOfWeek: 1, startMinute: 720, endMinute: 780 }],
+          },
+        });
+        expect(await edited.json()).toMatchObject({
+          ledger: { scheduledMinutes: 120, availableMinutes: 0 },
+        });
+        const events = await (
+          await page.request.get("/api/tutor/sessions?weekStart=" + monday)
+        ).json();
+        expect(
+          events.filter((event: { enrollmentId: string }) => event.enrollmentId === ids[0]),
+        ).toMatchObject([{ startsAt: monday + "T04:00:00.000Z" }]);
         const sessions = await db.query(
           "SELECT id FROM sessions WHERE enrollment_id=$1 ORDER BY starts_at",
           [ids[0]],

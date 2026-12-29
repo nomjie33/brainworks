@@ -4,6 +4,7 @@ import { beforeAll, afterAll, afterEach, expect, it, vi } from "vitest";
 import { migrate } from "../../scripts/migrations.mjs";
 import { auth } from "@/server/services/auth";
 import { calendar, cancel } from "@/server/services/tutor-sessions";
+import { editSchedule } from "@/server/services/edit-schedule";
 const schema = "sessions_" + randomUUID().replaceAll("-", "");
 const db = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -45,6 +46,68 @@ async function fixture(id: string, at = start) {
     [id, new Date(at), new Date(at + 5400000)],
   );
 }
+it("regenerates from Manila midnight, retaining history, manual lessons and requested slots", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const boundary = Date.parse("2030-02-03T16:00Z");
+  vi.setSystemTime(boundary - 86400000);
+  await fixture("edit", boundary);
+  await db.query("UPDATE enrollments SET purchased_minutes=150 WHERE id='edit'");
+  await db.query("INSERT INTO enrollment_offerings VALUES ('edit','math')");
+  await db.query(
+    "INSERT INTO slots(enrollment_id,day_of_week,start_minute,end_minute) VALUES('edit',2,600,660)",
+  );
+  await db.query(`INSERT INTO sessions(id,enrollment_id,tutor_id,starts_at,ends_at,lesson,delivery_mode,source)
+SELECT id,'edit','mentor',a,a+interval '30 min','Sample','ONLINE',source FROM (VALUES ('prior','2030-02-01T09:00Z'::timestamptz,'GENERATED'),('manual','2030-02-04T01:00Z'::timestamptz,'MAKEUP')) f(id,a,source)`);
+  const save = (startMinute: number, endMinute: number, user = "mentor") => {
+    as(user);
+    return editSchedule(
+      new Request(origin, {
+        method: "PUT",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({
+          effectiveFrom: "2030-02-04",
+          cadence: "BIWEEKLY",
+          slots: [{ dayOfWeek: 1, startMinute, endMinute }],
+        }),
+      }),
+      "edit",
+    );
+  };
+  expect((await save(600, 660, "second")).status).toBe(404);
+  expect((await (await save(600, 720)).json()).error.code).toBe("INSUFFICIENT_HOURS");
+  expect((await save(540, 600)).status).toBe(409);
+  expect((await db.query("SELECT id FROM sessions WHERE id='edit'")).rowCount).toBe(1);
+  const res = await save(600, 660);
+  expect(await res.json()).toMatchObject({
+    ledger: { availableMinutes: 0, completedMinutes: 30, scheduledMinutes: 120 },
+  });
+  const rows = (
+    await db.query(
+      "SELECT id,starts_at,ends_at FROM sessions WHERE enrollment_id='edit' ORDER BY starts_at",
+    )
+  ).rows;
+  expect(rows.map((s) => s.id).slice(0, 2)).toEqual(["prior", "manual"]);
+  expect(rows.slice(2).map((s) => s.starts_at.toISOString())).toEqual([
+    "2030-02-04T02:00:00.000Z",
+    "2030-02-18T02:00:00.000Z",
+  ]);
+  expect(rows[3].ends_at.toISOString()).toBe("2030-02-18T02:30:00.000Z");
+  expect(
+    (
+      await db.query(
+        "SELECT day_of_week FROM slots WHERE enrollment_id='edit' AND effective_from IS NULL",
+      )
+    ).rows,
+  ).toEqual([{ day_of_week: 2 }]);
+  expect((await db.query("SELECT * FROM audit_log WHERE entity_id='edit'")).rows).toMatchObject([
+    {
+      actor_id: "mentor",
+      created_at: expect.any(Date),
+      before_data: { cadence: "WEEKLY" },
+      after_data: { cadence: "BIWEEKLY" },
+    },
+  ]);
+});
 function remove(id: string, user = "mentor", reason?: string) {
   as(user);
   return cancel(

@@ -1,3 +1,4 @@
+import { hasCapacity } from "./capacity";
 import { getPool } from "./pool";
 import { generateSessions } from "@/domain/schedule/generate";
 import { parseLocalDate } from "@/domain/time/zoned";
@@ -65,22 +66,7 @@ export async function claimStudent(tutor: string, id: string) {
     });
     const starts = sessions.map((s) => s.startsAt),
       ends = sessions.map((s) => s.endsAt);
-    if (e.branch_id) {
-      const branch = await db.query(
-        "SELECT capacity FROM branches WHERE id=$1 AND active FOR UPDATE",
-        [e.branch_id],
-      );
-      if (!branch.rowCount) return "BRANCH_FULL";
-      // Half-hour boundaries allow bookings that touch but never overlap.
-      const full = await db.query(
-        `SELECT 1 FROM unnest($1::timestamptz[],$2::timestamptz[]) AS span(a,b)
- CROSS JOIN LATERAL generate_series(a,b-interval '30 minutes', interval '30 minutes') AS tick(t)
- JOIN sessions s ON s.branch_id=$3 AND s.cancelled_at IS NULL AND s.starts_at<t+interval '30 minutes' AND s.ends_at>t
- GROUP BY t HAVING count(*) >= $4 LIMIT 1`,
-        [starts, ends, e.branch_id, branch.rows[0].capacity],
-      );
-      if (full.rowCount) return "BRANCH_FULL";
-    }
+    if (!(await hasCapacity(db, e.branch_id, starts, ends))) return "BRANCH_FULL";
     await db.query(
       `INSERT INTO slots(enrollment_id,effective_from,day_of_week,start_minute,end_minute)
  SELECT enrollment_id,$2,day_of_week,start_minute,end_minute FROM slots WHERE enrollment_id=$1 AND effective_from IS NULL`,
