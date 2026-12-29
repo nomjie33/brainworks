@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { HoursLedger } from "@/domain/hours/ledger";
 import { formatHours } from "@/domain/schedule/types";
+import { ReleaseHistory, AskRelease } from "../../ReleaseControls";
 type Student = {
   id: string;
   firstName: string;
@@ -113,6 +114,7 @@ export default function StudentList() {
           Refresh
         </button>
       </div>
+      <ReleaseHistory />
       <p role="status">{list?.status !== status ? "Loading students…" : notice}</p>
       {list?.status === status &&
         (list.failed ? (
@@ -146,6 +148,7 @@ export default function StudentList() {
               >
                 Student details
               </button>
+              {status === "active" && <AskRelease id={s.id} />}
             </article>
           ))
         ))}

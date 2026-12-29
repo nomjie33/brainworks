@@ -24,6 +24,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   const db = new Client({ connectionString: process.env.DATABASE_URL });
+  let handover = "";
   await db.connect();
   try {
     for (const [id, role, other] of [
@@ -320,6 +321,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
             headers: { origin: baseURL },
           });
           expect(response.status()).toBe(expected);
+          if (expected === 200) handover = booking;
           if (expected === 409) {
             expect((await response.json()).error.code).toBe("BRANCH_FULL");
             await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id=$1", [booking]);
@@ -328,9 +330,26 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
+        await page.goto("/tutor/students");
+        const release = page.locator(`[data-enrollment="${handover}"]`);
+        await release.getByText("Request release").click();
+        await release.getByLabel("Reason for admin review").fill("Demo handover");
+        await release.getByRole("button", { name: "Send request" }).click();
+        await expect(release).toContainText("PENDING");
         await page.goto("/tutor");
       }
       if (role === "admin") {
+        await page.getByText("Release requests", { exact: true }).click();
+        const decision = page.locator("section").filter({ hasText: handover }).last();
+        page.once("dialog", (d) => d.accept());
+        await decision.getByRole("button", { name: "Approve release" }).click();
+        await expect(decision).toContainText("APPROVED");
+        expect(
+          (await db.query("SELECT status,tutor_id FROM enrollments WHERE id=$1", [handover]))
+            .rows[0],
+        ).toEqual({ status: "PAYMENT_CONFIRMED", tutor_id: null });
+        await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id=$1", [handover]);
+        await page.goto("/admin");
         const key = randomUUID();
         await db.query(
           "INSERT INTO enrollments(id,reference_code,student_id,delivery_mode,purchased_minutes,cadence,start_date) VALUES($1,$1,'learner','ONLINE',120,'WEEKLY',current_date)",

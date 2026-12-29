@@ -11,6 +11,7 @@ import {
   directoryDashboard,
 } from "@/server/services/dashboard.service";
 import Directory from "./Directory";
+import { ReleaseHistory, EnrollmentActions } from "../ReleaseControls";
 import BranchEditor from "./Branches";
 import "./admin.css";
 export default async function Portal({
@@ -109,6 +110,7 @@ export default async function Portal({
           </>
         ) : (
           <>
+            <ReleaseHistory admin />
             <form key={q + status} className="tools" action="/admin">
               <label>
                 Student or reference
@@ -151,6 +153,7 @@ export default async function Portal({
                     <Editor kind="payment" id={e.id} value={e.amountDue ?? ""} />
                   </details>
                 )}
+                <EnrollmentActions id={e.id} reference={e.reference} status={e.status} />
               </article>
             ))}
             <div className="row">
