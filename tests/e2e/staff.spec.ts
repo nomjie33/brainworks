@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { randomUUID, createHash } from "node:crypto";
 import { Client } from "pg";
+import AxeBuilder from "@axe-core/playwright";
 test("local staff callback, role checks, logout and replay denial", async ({ page, baseURL }) => {
   test.setTimeout(90000);
   test.skip(
@@ -102,6 +103,78 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await expect(page.getByRole("dialog")).toHaveCount(0);
         await expect(page.getByRole("status")).toContainText("another tutor");
         await expect(page.getByText("No other requests available.")).toBeVisible();
+        const calendar = await page.context().newPage();
+        try {
+          const base = Date.parse("2030-01-07T01:59:30Z");
+          await calendar.clock.install({ time: base });
+          let cancelled = false;
+          await calendar.route("**/api/tutor/sessions**", async (route) => {
+            const url = new URL(route.request().url());
+            if (route.request().method() === "DELETE") {
+              expect(url.pathname).toBe("/api/tutor/sessions/one");
+              cancelled = true;
+              return route.fulfill({ json: { chargedMinutes: 0 } });
+            }
+            const items = ["one", "two"].map((id) => ({
+              id,
+              student: id === "one" ? "Demo One" : "Demo Two",
+              lesson: "Algebra",
+              startsAt: "2030-01-07T02:00:00Z",
+              endsAt: "2030-01-07T03:00:00Z",
+              cancelledAt: id === "one" && cancelled ? "2030-01-07T02:01:00Z" : null,
+              chargedMinutes: 0,
+              branch: null,
+            }));
+            return route.fulfill({
+              json:
+                url.searchParams.get("weekStart") === "2030-01-07"
+                  ? items.filter(
+                      (x) => !x.cancelledAt || url.searchParams.get("includeCancelled") === "true",
+                    )
+                  : [],
+            });
+          });
+          await calendar.goto("/tutor/calendar");
+          const button = (name: string | RegExp) => calendar.getByRole("button", { name });
+          await button("Today").click();
+          const one = button(/Demo One/);
+          await expect(one).toContainText("10:00 AM");
+          await expect(one).toContainText("UPCOMING");
+          await calendar.clock.fastForward(60000);
+          await expect(one).toContainText("ONGOING");
+          for (const width of [390, 768, 1280]) {
+            await calendar.setViewportSize({ width, height: 900 });
+            await expect(one).toBeVisible();
+            await expect(button(/Demo Two/)).toBeVisible();
+            const left = await one.boundingBox();
+            const right = await button(/Demo Two/).boundingBox();
+            expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x);
+            if (process.env.CALENDAR_QA === "true")
+              await calendar.screenshot({ path: "../calendar-" + width + ".png", fullPage: true });
+            expect(
+              await calendar.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            ).toBe(true);
+          }
+          await button("Next week").click();
+          await expect(one).toHaveCount(0);
+          await button("Previous week").click();
+          await one.press("Enter");
+          await expect(calendar.getByRole("dialog")).toContainText("Algebra");
+          const { violations } = await new AxeBuilder({ page: calendar }).analyze();
+          expect(
+            violations
+              .filter((v) => v.impact === "serious" || v.impact === "critical")
+              .map((v) => v.id),
+          ).toEqual([]);
+          await button("Confirm cancellation").click();
+          await expect(one).toHaveCount(0);
+          await calendar.getByLabel("Show cancelled").check();
+          await expect(one).toContainText("CANCELLED");
+          await calendar.clock.fastForward(3600000);
+          await expect(button(/Demo Two/)).toContainText("COMPLETED");
+        } finally {
+          await calendar.close();
+        }
       }
       if (role === "admin") {
         const key = randomUUID();
