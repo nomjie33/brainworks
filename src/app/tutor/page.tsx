@@ -35,7 +35,11 @@ export default async function Portal() {
         <p className="text-sm text-slate-600">Student pool · All times in Manila</p>
         <StudentPool requestedMe={pool.requestedMe} others={pool.others} />
         <section className="space-y-3">
-          <h2 className="text-xl font-bold">My students</h2>
+          <h2 className="text-xl font-bold">
+            <Link href="/tutor/students" className="text-blue-900 underline">
+              My students
+            </Link>
+          </h2>
           {!students.length && <p>No assigned students yet.</p>}
           {students.map((s) => (
             <p key={s.id} className="rounded-xl bg-white p-4">

@@ -175,6 +175,37 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         } finally {
           await calendar.close();
         }
+        await page.getByRole("link", { name: "My students" }).click();
+        const student = page.locator(`[data-enrollment="${ids[0]}"]`);
+        await expect(student).toContainText("No paid hours available");
+        await student.getByRole("button", { name: "Student details" }).click();
+        await expect(page.getByRole("dialog")).toContainText("student@example.invalid");
+        await page.keyboard.press("Escape");
+        const sessions = await db.query(
+          "SELECT id FROM sessions WHERE enrollment_id=$1 ORDER BY starts_at",
+          [ids[0]],
+        );
+        const removed = await page.request.delete("/api/tutor/sessions/" + sessions.rows[0].id, {
+          headers: { origin: baseURL },
+        });
+        expect(removed.status()).toBe(200);
+        await page.getByRole("button", { name: "Refresh" }).click();
+        await expect(
+          student.locator("div").filter({ hasText: "Available" }).locator("dd"),
+        ).toHaveText("1 h");
+        await db.query(
+          "UPDATE sessions SET starts_at=now()-interval '3 hours', ends_at=now()-interval '1 hour' WHERE id=$1",
+          [sessions.rows[1].id],
+        );
+        await page.getByRole("button", { name: "Past students" }).click();
+        await expect(student).toContainText("No upcoming session");
+        await expect(
+          student.locator("div").filter({ hasText: "Completed" }).locator("dd"),
+        ).toHaveText("2 h");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.goto("/tutor");
       }
       if (role === "admin") {
         const key = randomUUID();
