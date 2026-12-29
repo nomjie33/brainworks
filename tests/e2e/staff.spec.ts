@@ -174,6 +174,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           await expect(button(/Demo Two/)).toContainText("COMPLETED");
         } finally {
           await calendar.close();
+          await page.clock.setSystemTime(new Date());
         }
         await page.getByRole("link", { name: "My students" }).click();
         const student = page.locator(`[data-enrollment="${ids[0]}"]`);
@@ -188,17 +189,28 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           )
         ).rows;
         const monday = original[0].monday;
-        const edited = await page.request.put("/api/tutor/students/" + ids[0] + "/schedule", {
-          headers: { origin: baseURL },
-          data: {
-            effectiveFrom: monday,
-            cadence: "WEEKLY",
-            slots: [{ dayOfWeek: 1, startMinute: 720, endMinute: 780 }],
-          },
-        });
-        expect(await edited.json()).toMatchObject({
-          ledger: { scheduledMinutes: 120, availableMinutes: 0 },
-        });
+        const dialog = page.getByRole("dialog");
+        const openBooking = async () => {
+          await page.goto("/tutor/calendar");
+          await page.getByRole("button", { name: "Add session", exact: true }).press("Enter");
+          await dialog
+            .getByRole("combobox", { name: "Student", exact: true })
+            .selectOption(ids[0], { timeout: 8000 });
+        };
+        await openBooking();
+        await dialog.getByLabel("Booking type").selectOption("repeat");
+        await dialog.getByLabel("Effective from").fill(monday);
+        await dialog
+          .getByRole("combobox", { name: "From", exact: true })
+          .selectOption("720", { timeout: 8000 });
+        await dialog
+          .getByRole("combobox", { name: "To", exact: true })
+          .selectOption("780", { timeout: 8000 });
+        await dialog.getByRole("button", { name: "Replace future sessions" }).click();
+        await expect(
+          page.getByRole("button", { name: /Sample Learner.*12:00 PM/ }).first(),
+        ).toBeVisible();
+        await page.goto("/tutor/students");
         const events = await (
           await page.request.get("/api/tutor/sessions?weekStart=" + monday)
         ).json();
@@ -217,30 +229,51 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await expect(
           student.locator("div").filter({ hasText: "Available" }).locator("dd"),
         ).toHaveText("1 h");
-        const makeup = () =>
-          page.request.post("/api/tutor/sessions", {
-            headers: { origin: baseURL },
-            data: {
-              enrollmentId: ids[0],
-              date: monday,
-              startTime: "14:00",
-              endTime: "15:00",
-              lesson: "Practice",
-              source: "MAKEUP",
-              deliveryMode: "ONLINE",
-            },
-          });
-        const booked = await makeup();
-        expect(booked.status()).toBe(201);
-        const saved = await booked.json();
-        expect(saved.availableMinutes).toBe(0);
-        expect((await (await makeup()).json()).error.code).toBe("INSUFFICIENT_HOURS");
+        const fullRoom = randomUUID();
+        await db.query(
+          "INSERT INTO branches(id,name,address,capacity) VALUES($1,'Busy center','Sample avenue',1)",
+          [fullRoom],
+        );
+        await db.query(
+          "UPDATE sessions SET branch_id=$1,delivery_mode='IN_PERSON',starts_at=$2::timestamptz,ends_at=$2::timestamptz+interval '30 minutes' WHERE id='future'",
+          [fullRoom, monday + "T06:00Z"],
+        );
+        await openBooking();
+        await dialog.getByLabel("Session date").fill(monday);
+        await dialog.getByLabel("Start time").selectOption("14:00");
+        await dialog.getByLabel("End time").selectOption("16:00");
+        await dialog.getByLabel("Lesson").fill("Practice");
+        const submitBooking = dialog.getByRole("button", { name: "Book session" });
+        await submitBooking.click();
+        await expect(dialog.getByRole("alert")).toContainText("Not enough paid hours");
+        const size = page.viewportSize()!;
+        await page.setViewportSize({ width: 768, height: 1024 });
+        expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        const bookingAudit = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+        expect(
+          bookingAudit.violations
+            .filter((v) => v.impact === "serious" || v.impact === "critical")
+            .map((v) => v.id),
+        ).toEqual([]);
+        await page.setViewportSize(size);
+        await dialog.getByLabel("End time").selectOption("15:00");
+        expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await dialog.getByLabel("Delivery").selectOption("room");
+        await dialog.getByLabel("Branch").selectOption(fullRoom);
+        await submitBooking.click();
+        await expect(dialog.getByRole("alert")).toContainText("Choose another time or branch");
+        await dialog.getByLabel("Delivery").selectOption("online");
+        await submitBooking.click();
+        await expect(page.getByRole("button", { name: /Practice.*Make-up/ })).toBeVisible();
+        await page.goto("/tutor/students");
         const updated = await (
           await page.request.get("/api/tutor/sessions?weekStart=" + monday)
         ).json();
-        expect(updated).toContainEqual(
-          expect.objectContaining({ id: saved.id, lesson: "Practice", source: "MAKEUP" }),
+        const matches = updated.filter(
+          (row: { enrollmentId: string }) => row.enrollmentId === ids[0],
         );
+        expect(matches).toMatchObject([{ lesson: "Practice", source: "MAKEUP" }]);
+        const saved = matches[0];
         await page.getByRole("button", { name: "Refresh" }).click();
         await expect(student).toContainText("No paid hours available");
         expect(

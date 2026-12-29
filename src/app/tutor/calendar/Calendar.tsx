@@ -1,11 +1,13 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import Booking from "./Booking";
 import {
   addDays,
   formatLocalDate,
   instantToZoned,
   startOfIsoWeek,
   isoDayOfWeek,
+  parseLocalDate,
 } from "@/domain/time/zoned";
 import { getSessionStatus } from "@/domain/sessions/status";
 import { computeCancellationCharge } from "@/domain/hours/cancellation";
@@ -20,6 +22,7 @@ const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const style =
   "rounded-full border border-slate-400 bg-white px-4 py-2 font-semibold hover:bg-blue-50 focus-visible:outline-4 focus-visible:outline-blue-700";
 type Entry = {
+  source: string;
   id: string;
   student: string;
   lesson: string;
@@ -53,6 +56,7 @@ export default function Calendar({ initialTime }: { initialTime: number }) {
   const [selected, select] = useState<Entry>();
   const [message, notify] = useState("");
   const [saving, save] = useState(false);
+  const [booking, setBooking] = useState("");
   const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const key = start + ":" + show + ":" + version;
@@ -107,7 +111,26 @@ export default function Calendar({ initialTime }: { initialTime: number }) {
   const days = weekdays.map((name, i) => ({ name, date: addDays(week, i) }));
   return (
     <div className="space-y-5">
+      {booking && (
+        <Booking
+          date={booking}
+          onClose={() => setBooking("")}
+          onSaved={(date) => {
+            setBooking("");
+            setDay(parseLocalDate(date)!);
+            setVersion((v) => v + 1);
+            setShow(false);
+            notify("Saved. Calendar updated.");
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center gap-3">
+        <button
+          className="rounded-full bg-blue-900 px-5 py-2 font-bold text-white"
+          onClick={() => setBooking(formatLocalDate(day))}
+        >
+          Add session
+        </button>
         <button
           className={style}
           aria-label="Previous week"
@@ -171,14 +194,22 @@ export default function Calendar({ initialTime }: { initialTime: number }) {
                   </h2>
                   <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                     {!entries.length && (
-                      <p className="col-span-full p-2 text-sm text-slate-600">No sessions</p>
+                      <button
+                        className="col-span-full p-2 text-left text-sm text-blue-900 underline"
+                        onClick={() => setBooking(formatLocalDate(date))}
+                      >
+                        No sessions · Add on {name} {date.day}
+                      </button>
                     )}
                     {entries.map((s) => (
                       <button
                         key={s.id}
                         className={
                           "block w-full min-w-0 space-y-2 rounded-xl border-l-4 p-3 text-left text-sm wrap-anywhere focus-visible:outline-4 focus-visible:outline-blue-700 " +
-                          colors[state(s)]
+                          colors[state(s)] +
+                          (s.source === "MAKEUP" || s.source === "ADDITIONAL"
+                            ? " border-dashed"
+                            : "")
                         }
                         onClick={() => {
                           select(s);
@@ -190,6 +221,11 @@ export default function Calendar({ initialTime }: { initialTime: number }) {
                         <span className="block font-bold">{s.student}</span>
                         <span className="block">{period(s)}</span>
                         <span className="block">{s.lesson}</span>
+                        {s.source === "MAKEUP"
+                          ? "Make-up"
+                          : s.source === "ADDITIONAL"
+                            ? "Extra"
+                            : null}
                         <span className="block text-xs font-bold">{state(s)}</span>
                       </button>
                     ))}

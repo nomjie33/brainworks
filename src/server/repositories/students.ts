@@ -1,6 +1,11 @@
 import { computeLedger, isEnrollmentFullyUsed } from "@/domain/hours/ledger";
 import { getSessionStatus } from "@/domain/sessions/status";
 import { getPool } from "./pool";
+export async function readBookingBranches() {
+  return (
+    await getPool().query("SELECT id,name,address FROM branches WHERE active ORDER BY name,id")
+  ).rows;
+}
 type History = {
   id: string;
   startsAt: string;

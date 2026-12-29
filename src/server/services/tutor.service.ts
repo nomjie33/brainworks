@@ -3,6 +3,15 @@ import { requireRole } from "./access.service";
 import { getEnv } from "@/lib/env";
 import { claimStudent, readPool } from "@/server/repositories/tutor-pool";
 import { studentsForTutor } from "@/server/repositories/students";
+import { readBookingBranches } from "@/server/repositories/students";
+export function bookingOptions(req: Request) {
+  return tutorRequest(req, async (tutor) =>
+    reply({
+      students: (await studentsForTutor(tutor)).filter((s) => s.status === "active"),
+      branches: await readBookingBranches(),
+    }),
+  );
+}
 
 export function studentRequest(req: Request, id?: string) {
   return tutorRequest(req, async (tutor) => {
