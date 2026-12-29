@@ -5,6 +5,7 @@ import { migrate } from "../../scripts/migrations.mjs";
 import { auth } from "@/server/services/auth";
 import { calendar, cancel } from "@/server/services/tutor-sessions";
 import { editSchedule } from "@/server/services/edit-schedule";
+import { addSession } from "@/server/services/add-session";
 const schema = "sessions_" + randomUUID().replaceAll("-", "");
 const db = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -107,6 +108,72 @@ SELECT id,'edit','mentor',a,a+interval '30 min','Sample','ONLINE',source FROM (V
       after_data: { cadence: "BIWEEKLY" },
     },
   ]);
+});
+it("serializes makeups by balance and location, without partial writes", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(start - 86400000);
+  for (const id of ["alpha", "beta", "gamma"]) {
+    await fixture(id, Date.parse("2030-02-10T00:00Z"));
+    await db.query("UPDATE enrollments SET purchased_minutes=210 WHERE id=$1", [id]);
+  }
+  const book = (enrollmentId: string, extra: object = {}, actor = "mentor") => {
+    as(actor);
+    return addSession(
+      new Request(origin, {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({
+          enrollmentId,
+          date: "2030-02-12",
+          startTime: "09:00",
+          endTime: "10:00",
+          source: "MAKEUP",
+          deliveryMode: "ONLINE",
+          lesson: "Demo",
+          ...extra,
+        }),
+      }),
+    );
+  };
+  expect((await book("alpha", {}, "second")).status).toBe(404);
+  for (const invalid of [
+    { startTime: "08:15" },
+    { startTime: "05:30", endTime: "06:30" },
+    { startTime: "10:00" },
+    { branchId: "south" },
+    { deliveryMode: "IN_PERSON" },
+    { source: "GENERATED" },
+    { date: "2029-01-01" },
+  ]) {
+    expect((await book("alpha", invalid)).status).toBe(422);
+  }
+  const room = { branchId: "south", deliveryMode: "IN_PERSON" };
+  expect((await book("alpha", { ...room, branchId: "missing" })).status).toBe(409);
+  const race = await Promise.all([book("alpha", room), book("beta", room)]);
+  expect(race.map((r) => r.status).sort()).toEqual([201, 409]);
+  const winner = race[0].status === 201 ? "alpha" : "beta";
+  expect((await book(winner)).status).toBe(409);
+  const debit = await Promise.all([
+    book(winner, { startTime: "10:00", endTime: "11:00" }),
+    book(winner, { startTime: "12:00", endTime: "13:00", source: "ADDITIONAL" }),
+  ]);
+  expect(debit.map((r) => r.status).sort()).toEqual([201, 422]);
+  expect((await debit.find((r) => r.status === 422)!.json()).error.code).toBe("INSUFFICIENT_HOURS");
+  expect(
+    (await db.query("SELECT available_minutes FROM balances WHERE enrollment_id=$1", [winner]))
+      .rows[0].available_minutes,
+  ).toBe(0);
+  expect(
+    (await db.query("SELECT * FROM audit_log WHERE action='ADD_SESSION' AND actor_id='mentor'"))
+      .rowCount,
+  ).toBe(2);
+  expect(
+    (
+      await db.query(
+        "SELECT * FROM sessions WHERE source!='GENERATED' AND enrollment_id IN ('alpha','beta')",
+      )
+    ).rowCount,
+  ).toBe(2);
 });
 function remove(id: string, user = "mentor", reason?: string) {
   as(user);

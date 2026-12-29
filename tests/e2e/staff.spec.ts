@@ -217,6 +217,39 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await expect(
           student.locator("div").filter({ hasText: "Available" }).locator("dd"),
         ).toHaveText("1 h");
+        const makeup = () =>
+          page.request.post("/api/tutor/sessions", {
+            headers: { origin: baseURL },
+            data: {
+              enrollmentId: ids[0],
+              date: monday,
+              startTime: "14:00",
+              endTime: "15:00",
+              lesson: "Practice",
+              source: "MAKEUP",
+              deliveryMode: "ONLINE",
+            },
+          });
+        const booked = await makeup();
+        expect(booked.status()).toBe(201);
+        const saved = await booked.json();
+        expect(saved.availableMinutes).toBe(0);
+        expect((await (await makeup()).json()).error.code).toBe("INSUFFICIENT_HOURS");
+        const updated = await (
+          await page.request.get("/api/tutor/sessions?weekStart=" + monday)
+        ).json();
+        expect(updated).toContainEqual(
+          expect.objectContaining({ id: saved.id, lesson: "Practice", source: "MAKEUP" }),
+        );
+        await page.getByRole("button", { name: "Refresh" }).click();
+        await expect(student).toContainText("No paid hours available");
+        expect(
+          (
+            await page.request.delete("/api/tutor/sessions/" + saved.id, {
+              headers: { origin: baseURL },
+            })
+          ).status(),
+        ).toBe(200);
         await db.query(
           "UPDATE sessions SET starts_at=now()-interval '3 hours', ends_at=now()-interval '1 hour' WHERE id=$1",
           [sessions.rows[1].id],
