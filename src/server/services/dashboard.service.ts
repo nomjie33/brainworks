@@ -18,3 +18,8 @@ export async function dashboard(query: unknown, pricing: boolean) {
   }
   return null;
 }
+export async function branchDashboard() {
+  const result = await adminRead({ kind: "branches" });
+  if ("branches" in result) return result.branches;
+  throw Error("Unable to load branches");
+}

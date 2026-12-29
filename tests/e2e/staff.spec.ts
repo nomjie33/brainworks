@@ -51,7 +51,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       expect((await page.request.get("/api/" + role + "/me")).status()).toBe(200);
       expect((await page.request.get("/api/" + other + "/me")).status()).toBe(403);
       if (role === "tutor") {
-        for (const path of ["enrollments", "offerings", "settings"]) {
+        for (const path of ["enrollments", "offerings", "settings", "branches"]) {
           expect((await page.request.get("/api/admin/" + path)).status()).toBe(403);
         }
         await page.goto("/admin");
@@ -226,6 +226,32 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await expect(
           student.locator("div").filter({ hasText: "Completed" }).locator("dd"),
         ).toHaveText("2 h");
+        const location = randomUUID();
+        await db.query(
+          "INSERT INTO branches(id,name,address,capacity) VALUES($1,'Fixture room','Sample avenue',1)",
+          [location],
+        );
+        for (const expected of [200, 409]) {
+          const booking = randomUUID();
+          await db.query(
+            `INSERT INTO enrollments(id,reference_code,student_id,delivery_mode,branch_id,purchased_minutes,cadence,start_date,status,payment_confirmed_at)
+          VALUES($1,$1,'learner','IN_PERSON',$2,60,'WEEKLY',current_date+7,'PAYMENT_CONFIRMED',now())`,
+            [booking, location],
+          );
+          await db.query("INSERT INTO enrollment_offerings VALUES($1,'math')", [booking]);
+          await db.query(
+            "INSERT INTO slots(enrollment_id,day_of_week,start_minute,end_minute) VALUES($1,1,600,660)",
+            [booking],
+          );
+          const response = await page.request.post("/api/tutor/pool/" + booking + "/accept", {
+            headers: { origin: baseURL },
+          });
+          expect(response.status()).toBe(expected);
+          if (expected === 409) {
+            expect((await response.json()).error.code).toBe("BRANCH_FULL");
+            await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id=$1", [booking]);
+          }
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
@@ -297,6 +323,23 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await page.reload();
         await expect(card.getByRole("spinbutton")).toHaveValue("511.25");
         await expect(page.getByLabel("Instructions shown to families")).toHaveValue("Test only");
+        await page.getByRole("link", { name: "Branches" }).click();
+        const create = page.getByRole("form", { name: "New branch" });
+        await create.getByLabel("Branch name").fill(key);
+        await create.getByLabel("Address").fill("Test avenue");
+        await create.getByLabel("Capacity").fill("2");
+        await create.getByRole("button").click();
+        const edit = page.getByRole("form", { name: key });
+        await edit.getByLabel("Booking status").selectOption("no");
+        await edit.getByLabel("Capacity").fill("3");
+        await edit.getByRole("button").click();
+        await expect(edit.getByRole("status")).toHaveText("Saved");
+        await page.reload();
+        await expect(edit.getByLabel("Booking status")).toHaveValue("no");
+        await expect(edit.getByLabel("Capacity")).toHaveValue("3");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
         await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id=$1", [key]);
       }
       const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("session-token"));

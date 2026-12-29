@@ -5,7 +5,8 @@ import { redirect, notFound } from "next/navigation";
 import { getEnv } from "@/lib/env";
 import { statuses } from "@/schemas/admin";
 import Editor from "./editor";
-import { dashboard } from "@/server/services/dashboard.service";
+import { dashboard, branchDashboard } from "@/server/services/dashboard.service";
+import BranchEditor from "./Branches";
 import "./admin.css";
 export default async function Portal({
   searchParams,
@@ -18,7 +19,8 @@ export default async function Portal({
   if (result.status !== 200) notFound();
   const { q = "", status = "", view, offset = "0" } = await searchParams;
   const pricing = view === "pricing";
-  const data = await dashboard({ q, status, offset }, pricing);
+  const locations = view === "branches" ? await branchDashboard() : null;
+  const data = locations ? null : await dashboard({ q, status, offset }, pricing);
   const page = (skip: number) =>
     "/admin?" + new URLSearchParams({ q, status, offset: String(skip) });
   return (
@@ -28,11 +30,14 @@ export default async function Portal({
           <i>B</i>rainworks
         </div>
         <nav aria-label="Admin">
-          <Link href="/admin" aria-current={!pricing ? "page" : undefined}>
+          <Link href="/admin" aria-current={!pricing && !locations ? "page" : undefined}>
             Enrollments
           </Link>
           <Link href="/admin?view=pricing" aria-current={pricing ? "page" : undefined}>
             Rates & payment
+          </Link>
+          <Link href="/admin?view=branches" aria-current={locations ? "page" : undefined}>
+            Branches
           </Link>
         </nav>
         <form
@@ -47,9 +52,20 @@ export default async function Portal({
       <section>
         <header>
           <span>Administration · {result.staff.name}</span>
-          <h1>{pricing ? "Rates & payment" : "Enrollments"}</h1>
+          <h1>{locations ? "Branches" : pricing ? "Rates & payment" : "Enrollments"}</h1>
         </header>
-        {!data ? (
+        {locations ? (
+          <>
+            <p>
+              Capacity is the number of simultaneous in-person sessions. Inactive branches keep
+              existing bookings and stop accepting new ones.
+            </p>
+            <BranchEditor />
+            {locations.map((branch) => (
+              <BranchEditor key={branch.id} branch={branch} />
+            ))}
+          </>
+        ) : !data ? (
           <p role="alert">
             We couldn’t load these records. <Link href="/admin">Reset filters and retry</Link>
           </p>

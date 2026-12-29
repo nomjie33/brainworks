@@ -17,7 +17,9 @@ export function adminRead(
   switch (command.kind) {
     case "branches":
       return db
-        .query("SELECT id,name,address,capacity,active FROM branches ORDER BY name,id")
+        .query<{ id: string; name: string; address: string; capacity: number; active: boolean }>(
+          "SELECT id,name,address,capacity,active FROM branches ORDER BY name,id",
+        )
         .then((r) => ({ branches: r.rows }));
     case "list":
       return db
