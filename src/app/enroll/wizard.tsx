@@ -166,9 +166,16 @@ export default function Wizard({ data }: { data: Options }) {
               </div>
             </fieldset>
           )}
+          <p id="privacy-notice">
+            Brainworks uses student and guardian details to arrange tutoring, confirm payments and
+            contact you about lessons. Authorized staff use these records to manage your request. We
+            keep tutoring records for two years after the last session, then anonymize them. Contact
+            the center to ask about your information or request a correction.
+          </p>
           <label className="choice">
             <input
               type="checkbox"
+              aria-describedby="privacy-notice"
               required
               checked={info.consent === "yes"}
               onChange={(e) => change("consent", e.target.checked ? "yes" : "")}

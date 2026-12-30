@@ -2,6 +2,48 @@ import { test, expect } from "@playwright/test";
 import { randomUUID, createHash } from "node:crypto";
 import { Client } from "pg";
 import AxeBuilder from "@axe-core/playwright";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, sep } from "node:path";
+import type { APIRequestContext } from "@playwright/test";
+
+// Discover handlers so a newly added staff route also runs through the denial checks.
+async function checkDenied(
+  request: APIRequestContext,
+  baseURL: string,
+  role: string,
+  expected: 401 | 403,
+) {
+  const root = join(process.cwd(), "src", "app", "api", role);
+  let count = 0;
+  for (const file of readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) =>
+    f.endsWith("route.ts"),
+  )) {
+    const source = readFileSync(join(root, file), "utf8");
+    const path = file
+      .split(sep)
+      .slice(0, -1)
+      .map((p) => (p === "[id]" ? "missing-fixture" : p))
+      .join("/");
+    const methods = [
+      ...source.matchAll(
+        /export\s+(?:(?:async\s+)?function|const|\{\s*\w+\s+as)\s+(GET|POST|PATCH|DELETE|PUT)\b/g,
+      ),
+    ];
+    expect(methods.length, file).toBeGreaterThan(0);
+    for (const [, method] of methods) {
+      const url = "/api/" + role + "/" + path;
+      const result = await request.fetch(url, {
+        method,
+        headers: { origin: baseURL },
+        maxRedirects: 0,
+        ...(method === "GET" ? {} : { data: {} }),
+      });
+      expect(result.status(), method + " " + url).toBe(expected);
+      count++;
+    }
+  }
+  console.log(role, expected, count, "protected operations");
+}
 test("local staff callback, role checks, logout and replay denial", async ({ page, baseURL }) => {
   test.setTimeout(90000);
   test.skip(
@@ -20,6 +62,8 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/login$/);
   expect((await page.request.get("/api/admin/me")).status()).toBe(401);
+  await checkDenied(page.request, baseURL, "admin", 401);
+  await checkDenied(page.request, baseURL, "tutor", 401);
   await page.getByLabel("Work email").fill("unregistered@example.invalid");
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
@@ -51,6 +95,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       await expect(page).toHaveURL(baseURL + "/" + role);
       expect((await page.request.get("/api/" + role + "/me")).status()).toBe(200);
       expect((await page.request.get("/api/" + other + "/me")).status()).toBe(403);
+      await checkDenied(page.request, baseURL, other, 403);
       if (role === "tutor") {
         for (const path of [
           "enrollments",
