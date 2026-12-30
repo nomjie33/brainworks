@@ -14,6 +14,8 @@ export default async function dispatch() {
   });
   if (!response.ok) throw new Error("Assignment dispatch failed (" + response.status + ")");
   const { sent, failed } = await response.json();
-  if (!Number.isInteger(sent) || !Number.isInteger(failed)) throw new Error("Invalid job response");
+  if (![sent, failed].every((n) => Number.isSafeInteger(n) && n >= 0))
+    throw new Error("Invalid job response");
   console.info("Assignment notifications", { sent, failed });
+  if (failed > 0) throw new Error("Assignment delivery failed. Check the retry queue.");
 }
