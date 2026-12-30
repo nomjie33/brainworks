@@ -4,6 +4,7 @@ import { redirect, notFound } from "next/navigation";
 import { getEnv } from "@/lib/env";
 import { readPool, assignedNames } from "@/server/repositories/tutor-pool";
 import StudentPool from "./StudentPool";
+import Link from "next/link";
 export default async function Portal() {
   if (!getEnv().FLAG_TUTOR_PORTAL) notFound();
   const result = await requireRole((await auth())?.user?.id, "TUTOR");
@@ -16,6 +17,12 @@ export default async function Portal() {
       <div className="mx-auto max-w-6xl space-y-6 p-5 md:p-10">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-2xl">Welcome, {result.staff.name}</h1>
+          <Link
+            className="rounded-full bg-blue-900 px-5 py-3 font-semibold text-white"
+            href="/tutor/calendar"
+          >
+            My calendar
+          </Link>
           <form
             action={async () => {
               "use server";
