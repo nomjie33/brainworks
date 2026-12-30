@@ -1,4 +1,7 @@
+import { lessonHours } from "@/domain/config";
 import { getPool } from "./pool";
+import { readCenter } from "./center";
+import { findOverlaps, validateSlot } from "@/domain/schedule/validate";
 import { hasCapacity } from "./capacity";
 import { computeLedger, checkScheduleEdit } from "@/domain/hours/ledger";
 import { generateSessions } from "@/domain/schedule/generate";
@@ -14,7 +17,6 @@ export async function replaceSchedule(
   tutor: string,
   id: string,
   edit: { effectiveFrom: string; cadence: Cadence; slots: WeeklySlot[] },
-  zone: string,
 ) {
   const db = await getPool().connect();
   let committed = false;
@@ -29,6 +31,12 @@ FROM enrollments e WHERE e.id=$1 AND e.tutor_id=$2 AND e.status='ASSIGNED' FOR U
       [id, tutor],
     );
     if (!e) return "NOT_FOUND";
+    const hours = lessonHours(await readCenter(db), e.delivery_mode);
+    const zone = hours.timeZone;
+    const issue =
+      edit.slots.flatMap((slot) => validateSlot(slot, "slots", hours))[0] ??
+      findOverlaps(edit.slots)[0];
+    if (issue) return { issue };
     const now = new Date(),
       date = parseLocalDate(edit.effectiveFrom);
     if (

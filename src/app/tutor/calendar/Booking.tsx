@@ -3,11 +3,12 @@ import { useState, useEffect, useRef } from "react";
 import { SlotEditor, clock, timeOptions, initialSlot } from "../../SlotEditor";
 import { formatHours, type WeeklySlot } from "@/domain/schedule/types";
 import { formatLocalDate, instantToZoned } from "@/domain/time/zoned";
-import type { SchedulingConfig } from "@/domain/config";
+import { lessonHours, type SchedulingConfig } from "@/domain/config";
 type Student = {
   id: string;
   firstName: string;
   lastName: string;
+  deliveryMode: string;
   programs: string[];
   startDate: string;
   cadence: string;
@@ -26,17 +27,21 @@ export default function Booking({
   onClose: () => void;
   onSaved: (day: string) => void;
 }) {
-  const times = timeOptions(center),
-    slot = initialSlot(center);
   const ref = useRef<HTMLDialogElement>(null);
   const [options, setOptions] = useState<Options>();
   const [id, choose] = useState("");
   const [repeat, toggle] = useState(false);
   const [room, setRoom] = useState(false);
-  const [slots, setSlots] = useState<WeeklySlot[]>([slot]);
+  const [slots, setSlots] = useState<WeeklySlot[]>([initialSlot(center)]);
   const [error, report] = useState("");
   const [busy, save] = useState(false);
   const student = options?.students.find((s) => s.id === id);
+  const hours = lessonHours(
+    center,
+    repeat ? (student?.deliveryMode ?? "IN_PERSON") : room ? "IN_PERSON" : "ONLINE",
+  );
+  const times = timeOptions(hours),
+    slot = initialSlot(hours);
   const minimum = [
     formatLocalDate(instantToZoned(new Date(), center.timeZone).date),
     student?.startDate ?? "",
@@ -139,7 +144,7 @@ export default function Booking({
                 onChange={(e) => {
                   choose(e.target.value);
                   report("");
-                  setSlots([slot]);
+                  setSlots([initialSlot(center)]);
                 }}
               >
                 {options.students.map((s) => (
@@ -192,7 +197,7 @@ export default function Booking({
                     <option value="BIWEEKLY">Every two weeks</option>
                   </select>
                 </label>
-                <SlotEditor center={center} slots={slots} setSlots={setSlots} />
+                <SlotEditor center={hours} slots={slots} setSlots={setSlots} />
               </>
             ) : (
               <>

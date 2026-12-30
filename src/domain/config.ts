@@ -3,6 +3,7 @@
  * so the domain takes them as an argument; these are the agreed defaults.
  */
 export interface SchedulingConfig {
+  readonly onlineAllDay?: boolean;
   /** IANA time zone the center works in. */
   readonly timeZone: string;
   /** Operating hours as minutes after local midnight; end may be 1440 (24:00). BR-3. */
@@ -20,6 +21,12 @@ export interface SchedulingConfig {
 
 /** Every duration and boundary is a multiple of this (BR-1, BR-2). */
 export const STEP_MINUTES = 30;
+
+export function lessonHours(center: SchedulingConfig, mode: string): SchedulingConfig {
+  return mode === "ONLINE" && center.onlineAllDay
+    ? { ...center, operatingStartMinute: 0, operatingEndMinute: 1440 }
+    : center;
+}
 
 export const DEFAULT_SCHEDULING_CONFIG: SchedulingConfig = {
   timeZone: "Asia/Manila",

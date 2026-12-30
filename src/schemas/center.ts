@@ -14,6 +14,7 @@ export const centerZones = [
 export const centerSchema = z
   .object({
     timeZone: z.enum(centerZones),
+    onlineAllDay: z.boolean().optional(),
     operatingStartMinute: z.number().int().min(0).max(1410).multipleOf(30),
     operatingEndMinute: z.number().int().min(30).max(1440).multipleOf(30),
   })

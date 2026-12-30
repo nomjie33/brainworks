@@ -457,6 +457,8 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           await page.getByLabel("Time zone").selectOption(zone);
           await page.getByLabel("Opening time").selectOption(open);
           await page.getByLabel("Closing time").selectOption(close);
+          const online = page.getByLabel(/Allow online lessons 24 hours/);
+          await online.setChecked(open === "480");
           page.once("dialog", (d) => d.accept());
           await page.getByRole("button", { name: "Save center hours" }).click();
           await expect(page.getByText("Center settings saved.")).toBeVisible();
@@ -464,6 +466,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           await expect(page.getByLabel("Time zone")).toHaveValue(zone);
           await expect(page.getByLabel("Opening time")).toHaveValue(open);
           await expect(page.getByLabel("Closing time")).toHaveValue(close);
+          await expect(online).toBeChecked({ checked: open === "480" });
         }
         await page.getByLabel("Instructions shown to families").fill("Test only");
         await page.getByRole("button", { name: "Save instructions" }).click();
