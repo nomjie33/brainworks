@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { migrate } from "../../scripts/migrations.mjs";
 import { poolRequest } from "@/server/services/tutor.service";
+import { releases } from "@/server/services/releases";
 import { auth } from "@/server/services/auth";
 import { GET as list } from "@/app/api/tutor/students/route";
 import { GET as detail } from "@/app/api/tutor/students/[id]/route";
@@ -13,7 +14,9 @@ const db = new Pool({
   options: "-c search_path=" + schema,
 });
 vi.mock("@/server/repositories/pool", () => ({ getPool: () => db }));
-vi.mock("@/lib/env", () => ({ getEnv: () => ({ FLAG_TUTOR_PORTAL: true }) }));
+vi.mock("@/lib/env", () => ({
+  getEnv: () => ({ FLAG_TUTOR_PORTAL: true, FLAG_ADMIN_PORTAL: true }),
+}));
 vi.mock("@/server/services/auth", () => ({ auth: vi.fn() }));
 beforeAll(async () => {
   const c = await db.connect();
@@ -132,4 +135,90 @@ it("assigns once, shortens the final session and rolls back a full branch", asyn
     [{ status: "PAYMENT_CONFIRMED", tutor_id: null }],
   );
   expect((await db.query("SELECT * FROM sessions WHERE enrollment_id='other'")).rowCount).toBe(0);
+});
+it("serializes the final place, allows touching intervals and excludes online bookings", async () => {
+  await db.query(
+    "INSERT INTO branches(id,name,address,capacity) VALUES ('race','Demo','Sample',2)",
+  );
+  const book = (id: string) => request("mentor", id, "POST");
+  for (const key of ["seat", "left", "right", "adjacent", "online", "closed"]) {
+    await add(key);
+    await db.query("UPDATE enrollments SET branch_id='race' WHERE id=$1", [key]);
+  }
+  expect((await book("seat")).status).toBe(200);
+  const race = await Promise.all([book("left"), book("right")]);
+  expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+  expect((await db.query("SELECT id FROM sessions WHERE branch_id='race'")).rowCount).toBe(6);
+  await db.query("UPDATE slots SET start_minute=660,end_minute=720 WHERE enrollment_id='adjacent'");
+  expect((await book("adjacent")).status).toBe(200);
+  await db.query("UPDATE enrollments SET delivery_mode='ONLINE',branch_id=null WHERE id='online'");
+  expect((await book("online")).status).toBe(200);
+  await db.query("UPDATE branches SET active=false WHERE id='race'");
+  await db.query("UPDATE slots SET start_minute=720,end_minute=780 WHERE enrollment_id='closed'");
+  expect((await (await book("closed")).json()).error.code).toBe("BRANCH_FULL");
+});
+it("keeps history and resumes only unspent time on the newest agreed pattern", async () => {
+  await add("handover");
+  await db.query(
+    "UPDATE enrollments SET delivery_mode='ONLINE',branch_id=null WHERE id='handover'",
+  );
+  expect((await request("mentor", "handover", "POST")).status).toBe(200);
+  await db.query(
+    "UPDATE sessions SET starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' WHERE enrollment_id='handover' AND starts_at=(SELECT min(starts_at) FROM sessions WHERE enrollment_id='handover')",
+  );
+  await db.query(
+    "UPDATE sessions SET source='MAKEUP' WHERE enrollment_id='handover' AND starts_at>now()",
+  );
+  await db.query(
+    "INSERT INTO slots(enrollment_id,effective_from,day_of_week,start_minute,end_minute) VALUES('handover','2030-01-14',3,720,780)",
+  );
+  function act(user: string, mode: "tutor" | "admin" | "cancel" | "release", body: object) {
+    vi.mocked(auth).mockResolvedValueOnce({ user: { id: user } } as never);
+    return releases(
+      new Request("https://fixture.invalid", {
+        method: mode === "admin" ? "PATCH" : "POST",
+        headers: { origin: "https://fixture.invalid", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      mode,
+      "handover",
+    );
+  }
+  const ask = () => act("mentor", "tutor", { enrollmentId: "handover", reason: "Schedule change" });
+  expect((await act("mentor", "release", { confirm: true })).status).toBe(403);
+  expect((await act("admin", "cancel", {})).status).toBe(422);
+  const first = await (await ask()).json();
+  expect((await ask()).status).toBe(409);
+  expect(
+    (await act("admin", "admin", { id: first.id, decision: "decline", confirm: true })).status,
+  ).toBe(200);
+  const next = await (await ask()).json();
+  const approve = () => act("admin", "admin", { id: next.id, decision: "approve", confirm: true });
+  expect(await (await approve()).json()).toMatchObject({
+    status: "PAYMENT_CONFIRMED",
+    availableMinutes: 90,
+  });
+  expect((await approve()).status).toBe(409);
+  expect((await request("second", "handover")).status).toBe(200);
+  expect((await request("second", "handover", "POST")).status).toBe(200);
+  const history = (
+    await db.query(
+      "SELECT * FROM sessions WHERE enrollment_id='handover' AND tutor_id='mentor' ORDER BY starts_at",
+    )
+  ).rows;
+  expect(history[0].cancelled_at).toBeNull();
+  expect(history.slice(1).every((r) => r.cancelled_at && r.charged_minutes === 0)).toBe(true);
+  const reassigned = (
+    await db.query(
+      "SELECT starts_at,ends_at FROM sessions WHERE enrollment_id='handover' AND tutor_id='second' ORDER BY starts_at",
+    )
+  ).rows;
+  expect(reassigned.map((r) => r.starts_at.toISOString())).toEqual([
+    "2030-01-16T04:00:00.000Z",
+    "2030-01-23T04:00:00.000Z",
+  ]);
+  expect(reassigned[1].ends_at.toISOString()).toBe("2030-01-23T04:30:00.000Z");
+  expect((await act("admin", "cancel", { confirm: true })).status).toBe(200);
+  expect((await request("mentor", "handover")).status).toBe(404);
+  expect((await db.query("SELECT * FROM audit_log WHERE entity_id='handover'")).rowCount).toBe(5);
 });

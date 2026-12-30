@@ -20,6 +20,8 @@ import {
 import { validateSchedule, type ValidateOptions } from "./validate";
 
 export interface GenerateInput {
+  /** Keep the original cadence anchor, skipping starts through this instant on reassignment. */
+  readonly resumeAfter?: Date;
   readonly slots: readonly WeeklySlot[];
   readonly cadence: Cadence;
   /** First date sessions may fall on (enrollment start date, or "effective from" for an edit). */
@@ -76,6 +78,7 @@ export function generateSessions(input: GenerateInput): GeneratedSession[] {
       const full = slotMinutes(slot);
       const duration = Math.min(full, remaining);
       const startsAt = zonedToInstant(date, slot.startMinute, input.timeZone);
+      if (input.resumeAfter && startsAt <= input.resumeAfter) continue;
       sessions.push({
         startsAt,
         endsAt: new Date(startsAt.getTime() + duration * MINUTE_MS),

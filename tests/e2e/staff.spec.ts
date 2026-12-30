@@ -24,6 +24,7 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   const db = new Client({ connectionString: process.env.DATABASE_URL });
+  let handover = "";
   await db.connect();
   try {
     for (const [id, role, other] of [
@@ -51,7 +52,14 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
       expect((await page.request.get("/api/" + role + "/me")).status()).toBe(200);
       expect((await page.request.get("/api/" + other + "/me")).status()).toBe(403);
       if (role === "tutor") {
-        for (const path of ["enrollments", "offerings", "settings"]) {
+        for (const path of [
+          "enrollments",
+          "offerings",
+          "settings",
+          "branches",
+          "tutors",
+          "offering-categories",
+        ]) {
           expect((await page.request.get("/api/admin/" + path)).status()).toBe(403);
         }
         await page.goto("/admin");
@@ -174,9 +182,174 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           await expect(button(/Demo Two/)).toContainText("COMPLETED");
         } finally {
           await calendar.close();
+          await page.clock.setSystemTime(new Date());
         }
+        await page.getByRole("link", { name: "My students" }).click();
+        const student = page.locator(`[data-enrollment="${ids[0]}"]`);
+        await expect(student).toContainText("No paid hours available");
+        await student.getByRole("button", { name: "Student details" }).click();
+        await expect(page.getByRole("dialog")).toContainText("student@example.invalid");
+        await page.keyboard.press("Escape");
+        const original = (
+          await db.query(
+            "SELECT id, (starts_at AT TIME ZONE 'Asia/Manila')::date::text AS monday FROM sessions WHERE enrollment_id=$1 ORDER BY starts_at",
+            [ids[0]],
+          )
+        ).rows;
+        const monday = original[0].monday;
+        const dialog = page.getByRole("dialog");
+        const openBooking = async () => {
+          await page.goto("/tutor/calendar");
+          await page.getByRole("button", { name: "Add session", exact: true }).press("Enter");
+          await dialog
+            .getByRole("combobox", { name: "Student", exact: true })
+            .selectOption(ids[0], { timeout: 8000 });
+        };
+        await openBooking();
+        await dialog.getByLabel("Booking type").selectOption("repeat");
+        await dialog.getByLabel("Effective from").fill(monday);
+        await dialog
+          .getByRole("combobox", { name: "From", exact: true })
+          .selectOption("720", { timeout: 8000 });
+        await dialog
+          .getByRole("combobox", { name: "To", exact: true })
+          .selectOption("780", { timeout: 8000 });
+        await dialog.getByRole("button", { name: "Replace future sessions" }).click();
+        await expect(
+          page.getByRole("button", { name: /Sample Learner.*12:00 PM/ }).first(),
+        ).toBeVisible();
+        await page.goto("/tutor/students");
+        const events = await (
+          await page.request.get("/api/tutor/sessions?weekStart=" + monday)
+        ).json();
+        expect(
+          events.filter((event: { enrollmentId: string }) => event.enrollmentId === ids[0]),
+        ).toMatchObject([{ startsAt: monday + "T04:00:00.000Z" }]);
+        const sessions = await db.query(
+          "SELECT id FROM sessions WHERE enrollment_id=$1 ORDER BY starts_at",
+          [ids[0]],
+        );
+        const removed = await page.request.delete("/api/tutor/sessions/" + sessions.rows[0].id, {
+          headers: { origin: baseURL },
+        });
+        expect(removed.status()).toBe(200);
+        await page.getByRole("button", { name: "Refresh" }).click();
+        await expect(
+          student.locator("div").filter({ hasText: "Available" }).locator("dd"),
+        ).toHaveText("1 h");
+        const fullRoom = randomUUID();
+        await db.query(
+          "INSERT INTO branches(id,name,address,capacity) VALUES($1,'Busy center','Sample avenue',1)",
+          [fullRoom],
+        );
+        await db.query(
+          "UPDATE sessions SET branch_id=$1,delivery_mode='IN_PERSON',starts_at=$2::timestamptz,ends_at=$2::timestamptz+interval '30 minutes' WHERE id='future'",
+          [fullRoom, monday + "T06:00Z"],
+        );
+        await openBooking();
+        await dialog.getByLabel("Session date").fill(monday);
+        await dialog.getByLabel("Start time").selectOption("14:00");
+        await dialog.getByLabel("End time").selectOption("16:00");
+        await dialog.getByLabel("Lesson").fill("Practice");
+        const submitBooking = dialog.getByRole("button", { name: "Book session" });
+        await submitBooking.click();
+        await expect(dialog.getByRole("alert")).toContainText("Not enough paid hours");
+        const size = page.viewportSize()!;
+        await page.setViewportSize({ width: 768, height: 1024 });
+        expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        const bookingAudit = await new AxeBuilder({ page }).include("dialog[open]").analyze();
+        expect(
+          bookingAudit.violations
+            .filter((v) => v.impact === "serious" || v.impact === "critical")
+            .map((v) => v.id),
+        ).toEqual([]);
+        await page.setViewportSize(size);
+        await dialog.getByLabel("End time").selectOption("15:00");
+        expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await dialog.getByLabel("Delivery").selectOption("room");
+        await dialog.getByLabel("Branch").selectOption(fullRoom);
+        await submitBooking.click();
+        await expect(dialog.getByRole("alert")).toContainText("Choose another time or branch");
+        await dialog.getByLabel("Delivery").selectOption("online");
+        await submitBooking.click();
+        await expect(page.getByRole("button", { name: /Practice.*Make-up/ })).toBeVisible();
+        await page.goto("/tutor/students");
+        const updated = await (
+          await page.request.get("/api/tutor/sessions?weekStart=" + monday)
+        ).json();
+        const matches = updated.filter(
+          (row: { enrollmentId: string }) => row.enrollmentId === ids[0],
+        );
+        expect(matches).toMatchObject([{ lesson: "Practice", source: "MAKEUP" }]);
+        const saved = matches[0];
+        await page.getByRole("button", { name: "Refresh" }).click();
+        await expect(student).toContainText("No paid hours available");
+        expect(
+          (
+            await page.request.delete("/api/tutor/sessions/" + saved.id, {
+              headers: { origin: baseURL },
+            })
+          ).status(),
+        ).toBe(200);
+        await db.query(
+          "UPDATE sessions SET starts_at=now()-interval '3 hours', ends_at=now()-interval '1 hour' WHERE id=$1",
+          [sessions.rows[1].id],
+        );
+        await page.getByRole("button", { name: "Past students" }).click();
+        await expect(student).toContainText("No upcoming session");
+        await expect(
+          student.locator("div").filter({ hasText: "Completed" }).locator("dd"),
+        ).toHaveText("2 h");
+        const location = randomUUID();
+        await db.query(
+          "INSERT INTO branches(id,name,address,capacity) VALUES($1,'Fixture room','Sample avenue',1)",
+          [location],
+        );
+        for (const expected of [200, 409]) {
+          const booking = randomUUID();
+          await db.query(
+            `INSERT INTO enrollments(id,reference_code,student_id,delivery_mode,branch_id,purchased_minutes,cadence,start_date,status,payment_confirmed_at)
+          VALUES($1,$1,'learner','IN_PERSON',$2,60,'WEEKLY',current_date+7,'PAYMENT_CONFIRMED',now())`,
+            [booking, location],
+          );
+          await db.query("INSERT INTO enrollment_offerings VALUES($1,'math')", [booking]);
+          await db.query(
+            "INSERT INTO slots(enrollment_id,day_of_week,start_minute,end_minute) VALUES($1,1,600,660)",
+            [booking],
+          );
+          const response = await page.request.post("/api/tutor/pool/" + booking + "/accept", {
+            headers: { origin: baseURL },
+          });
+          expect(response.status()).toBe(expected);
+          if (expected === 200) handover = booking;
+          if (expected === 409) {
+            expect((await response.json()).error.code).toBe("BRANCH_FULL");
+            await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id=$1", [booking]);
+          }
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
+        await page.goto("/tutor/students");
+        const release = page.locator(`[data-enrollment="${handover}"]`);
+        await release.getByText("Request release").click();
+        await release.getByLabel("Reason for admin review").fill("Demo handover");
+        await release.getByRole("button", { name: "Send request" }).click();
+        await expect(release).toContainText("PENDING");
+        await page.goto("/tutor");
       }
       if (role === "admin") {
+        await page.getByText("Release requests", { exact: true }).click();
+        const decision = page.locator("section").filter({ hasText: handover }).last();
+        page.once("dialog", (d) => d.accept());
+        await decision.getByRole("button", { name: "Approve release" }).click();
+        await expect(decision).toContainText("APPROVED");
+        expect(
+          (await db.query("SELECT status,tutor_id FROM enrollments WHERE id=$1", [handover]))
+            .rows[0],
+        ).toEqual({ status: "PAYMENT_CONFIRMED", tutor_id: null });
+        await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id=$1", [handover]);
+        await page.goto("/admin");
         const key = randomUUID();
         await db.query(
           "INSERT INTO enrollments(id,reference_code,student_id,delivery_mode,purchased_minutes,cadence,start_date) VALUES($1,$1,'learner','ONLINE',120,'WEEKLY',current_date)",
@@ -208,10 +381,10 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await page.getByLabel("Amount received (PHP)").fill("451.25");
         await page.getByLabel("Method").fill("Test transfer");
         await page.getByLabel("Payment reference").fill("TEST");
-        await page.getByLabel("Payment date (Manila)").fill("2099-01-01");
+        await page.getByLabel("Payment date (Asia/Manila)").fill("2099-01-01");
         await page.getByRole("button", { name: "Confirm payment" }).click();
         await expect(page.getByText("Enter a valid payment date up to today.")).toBeVisible();
-        await page.getByLabel("Payment date (Manila)").fill("2025-01-01");
+        await page.getByLabel("Payment date (Asia/Manila)").fill("2025-01-01");
         await page.getByRole("button", { name: "Confirm payment" }).click();
         await expect(page.locator("article strong")).toHaveText("PAYMENT CONFIRMED");
         await page.reload();
@@ -232,6 +405,21 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           ]);
         }
         await page.getByRole("link", { name: "Rates & payment" }).click();
+        for (const [zone, open, close] of [
+          ["Asia/Tokyo", "480", "1080"],
+          ["Asia/Manila", "360", "1440"],
+        ]) {
+          await page.getByLabel("Time zone").selectOption(zone);
+          await page.getByLabel("Opening time").selectOption(open);
+          await page.getByLabel("Closing time").selectOption(close);
+          page.once("dialog", (d) => d.accept());
+          await page.getByRole("button", { name: "Save center hours" }).click();
+          await expect(page.getByText("Center settings saved.")).toBeVisible();
+          await page.reload();
+          await expect(page.getByLabel("Time zone")).toHaveValue(zone);
+          await expect(page.getByLabel("Opening time")).toHaveValue(open);
+          await expect(page.getByLabel("Closing time")).toHaveValue(close);
+        }
         await page.getByLabel("Instructions shown to families").fill("Test only");
         await page.getByRole("button", { name: "Save instructions" }).click();
         await expect(page.getByText("Saved", { exact: true })).toBeVisible();
@@ -242,6 +430,48 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await page.reload();
         await expect(card.getByRole("spinbutton")).toHaveValue("511.25");
         await expect(page.getByLabel("Instructions shown to families")).toHaveValue("Test only");
+        await page.getByRole("link", { name: "Branches" }).click();
+        const create = page.getByRole("form", { name: "New branch" });
+        await create.getByLabel("Branch name").fill(key);
+        await create.getByLabel("Address").fill("Test avenue");
+        await create.getByLabel("Capacity").fill("2");
+        await create.getByRole("button").click();
+        const edit = page.getByRole("form", { name: key });
+        await edit.getByLabel("Booking status").selectOption("no");
+        await edit.getByLabel("Capacity").fill("3");
+        await edit.getByRole("button").click();
+        await expect(edit.getByRole("status")).toHaveText("Saved");
+        await page.reload();
+        await expect(edit.getByLabel("Booking status")).toHaveValue("no");
+        await expect(edit.getByLabel("Capacity")).toHaveValue("3");
+        await page.getByRole("link", { name: "Tutors & programs" }).click();
+        for (const kind of ["Tutor", "Program"]) {
+          if (kind === "Program")
+            await page.getByRole("button", { name: "Programs", exact: true }).click();
+          const add = page.getByRole("form", { name: "New " + kind.toLowerCase() });
+          const label = kind + " " + key;
+          await add.getByLabel(kind + " name").fill(label);
+          if (kind === "Tutor") await add.getByLabel("Work email").fill(key + "@example.invalid");
+          else {
+            await add.getByLabel("Category").selectOption("cet");
+            await add.getByLabel("Hourly rate").fill("500");
+          }
+          await add.getByRole("button").press("Enter");
+          const row = page.getByRole("form", { name: label });
+          await row.getByLabel("Availability").selectOption("no");
+          page.once("dialog", (d) => d.accept());
+          await row.getByRole("button").click();
+          await expect(row.getByRole("status")).toHaveText("Saved");
+          const list = await page.request.get(
+            "/api/admin/" + (kind === "Tutor" ? "tutors" : "offerings"),
+          );
+          expect(Object.values(await list.json())[0]).toContainEqual(
+            expect.objectContaining({ name: label, active: false }),
+          );
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true,
+        );
         await db.query("UPDATE enrollments SET status='CANCELLED' WHERE id=$1", [key]);
       }
       const cookie = (await page.context().cookies()).find((c) => c.name.endsWith("session-token"));

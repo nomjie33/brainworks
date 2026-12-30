@@ -1,8 +1,9 @@
+import { centerSettings } from "./center";
 import { z } from "zod";
 import { tutorRequest, reply, fail } from "./tutor.service";
 import { weekSessions, cancelSession } from "@/server/repositories/tutor-sessions";
 import { parseLocalDate, isoDayOfWeek, addDays, zonedToInstant } from "@/domain/time/zoned";
-import { DEFAULT_SCHEDULING_CONFIG } from "@/domain/config";
+
 export function calendar(req: Request) {
   return tutorRequest(req, async (tutor) => {
     const q = new URL(req.url).searchParams;
@@ -10,7 +11,7 @@ export function calendar(req: Request) {
     const cancelled = q.get("includeCancelled") ?? "false";
     if (!start || isoDayOfWeek(start) !== 1 || !["true", "false"].includes(cancelled))
       return fail(422, "INVALID_WEEK", "Choose a Monday and a valid cancellation filter.");
-    const zone = DEFAULT_SCHEDULING_CONFIG.timeZone;
+    const zone = (await centerSettings()).timeZone;
     return reply(
       await weekSessions(
         tutor,

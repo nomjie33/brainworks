@@ -1,6 +1,7 @@
+import { readCenter } from "./center";
 import { getPool } from "./pool";
 export async function claimReceipts(id: string) {
-  // Atomic leases keep overlapping dispatches from sending the same receipt.
+  const { timeZone } = await readCenter(); // Atomic leases keep overlapping dispatches from sending the same receipt.
   // Leave uncertain results older than the provider deduplication window for manual review.
   return (
     await getPool().query<{
@@ -8,6 +9,7 @@ export async function claimReceipts(id: string) {
       reference_code: string;
       payment_amount: string;
       date: string;
+      zone: string;
       attempts: number;
     }>(
       `
@@ -15,8 +17,8 @@ export async function claimReceipts(id: string) {
  FROM enrollments e WHERE e.id=l.enrollment_id AND e.id=$1 AND e.payment_confirmed_at IS NOT NULL AND l.type='PAYMENT_CONFIRMED'
  AND l.sent_at IS NULL AND (claimed_until IS NULL OR claimed_until<now())
  AND (first_attempt_at IS NULL OR first_attempt_at>now()-interval '23 hours') AND attempts<5
- RETURNING l.recipient,e.reference_code,e.payment_amount,to_char(e.paid_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS date,l.attempts`,
-      [id],
+ RETURNING l.recipient,e.reference_code,e.payment_amount,to_char(e.paid_at AT TIME ZONE $2::text,'YYYY-MM-DD') AS date,$2::text as zone,l.attempts`,
+      [id, timeZone],
     )
   ).rows;
 }

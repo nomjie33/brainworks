@@ -5,7 +5,14 @@ import { Client } from "pg";
 
 test("wizard controls preserve guardian details and reject duplicate slots", async ({ page }) => {
   test.skip(process.env.TEST_ENROLLMENT_FIXTURES !== "true", "Requires isolated catalog fixtures");
-  await page.goto("/enroll");
+  const response = await page.goto("/enroll");
+  expect(response?.headers()).toMatchObject({
+    "referrer-policy": "no-referrer",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "SAMEORIGIN",
+    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "content-security-policy": expect.stringContaining("frame-ancestors 'self'"),
+  });
   const field = (name: string) => page.getByLabel(name, { exact: true });
   const next = () => page.getByRole("button", { name: "Continue" }).click();
   const age = page.getByRole("combobox", { name: "Student age" });

@@ -1,3 +1,4 @@
+import { mailReady, sendMessage } from "./mail";
 import NextAuth from "next-auth";
 import Resend from "next-auth/providers/resend";
 import { after } from "next/server";
@@ -24,31 +25,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async sendVerificationRequest({ identifier, url }) {
         after(async () => {
           try {
-            const { AUTH_URL: origin, RESEND_API_KEY: key, EMAIL_FROM: from } = process.env;
+            const origin = process.env.AUTH_URL;
             if (
               !origin ||
               new URL(url).origin !== new URL(origin).origin ||
-              !key ||
-              !from ||
+              !mailReady() ||
               !allowRecipient(identifier) ||
               process.env.ENABLE_STAFF_EMAIL !== "true"
             )
               return;
             if (!(await staffByEmail(identifier))) return;
-            const response = await fetch("https://api.resend.com/emails", {
-              method: "POST",
-              headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-              body: JSON.stringify({
-                from,
+            if (
+              !(await sendMessage({
                 to: identifier,
                 subject: mailSubject("Brainworks staff sign-in"),
                 text:
                   "Use this link within 15 minutes to sign in to Brainworks. If you did not request it, ignore this email.\n\n" +
                   url,
-              }),
-              signal: AbortSignal.timeout(5000),
-            });
-            if (!response.ok) throw Error();
+              }))
+            )
+              throw Error();
           } catch {
             console.error("Staff email delivery failed");
           }

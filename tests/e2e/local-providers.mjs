@@ -36,7 +36,7 @@ globalThis.fetch = async (input, init) => {
       if (
         !key?.startsWith("E2/") ||
         !mail.text.includes("Amount received: PHP 451.25") ||
-        !mail.text.includes("Payment date: 2025-01-01 (Manila)") ||
+        !mail.text.includes("Payment date: 2025-01-01 (Asia/Manila)") ||
         !mail.text.includes("tutor details")
       )
         return new Response(null, { status: 400 });
