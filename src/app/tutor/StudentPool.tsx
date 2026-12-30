@@ -55,6 +55,7 @@ export default function StudentPool({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [visible, setVisible] = useState<Record<string, number>>({});
   async function load(id: string, accept = false) {
     setBusy(true);
     setMessage("");
@@ -87,6 +88,7 @@ export default function StudentPool({
     }
   }
   function group(label: string, cards: Card[], empty: string) {
+    const limit = visible[label] ?? 12;
     return (
       <section className="space-y-3">
         <h2 className="text-xl font-bold">
@@ -94,7 +96,7 @@ export default function StudentPool({
         </h2>
         {!cards.length && <p>{empty}</p>}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {cards.map((card) => (
+          {cards.slice(0, limit).map((card) => (
             <button
               key={card.id}
               disabled={busy}
@@ -118,6 +120,14 @@ export default function StudentPool({
             </button>
           ))}
         </div>
+        {limit < cards.length && (
+          <button
+            className={primary}
+            onClick={() => setVisible((v) => ({ ...v, [label]: limit + 12 }))}
+          >
+            Show more · {label} ({cards.length - limit} remaining)
+          </button>
+        )}
       </section>
     );
   }
