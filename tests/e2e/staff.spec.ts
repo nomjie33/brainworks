@@ -381,10 +381,10 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
         await page.getByLabel("Amount received (PHP)").fill("451.25");
         await page.getByLabel("Method").fill("Test transfer");
         await page.getByLabel("Payment reference").fill("TEST");
-        await page.getByLabel("Payment date (Manila)").fill("2099-01-01");
+        await page.getByLabel("Payment date (Asia/Manila)").fill("2099-01-01");
         await page.getByRole("button", { name: "Confirm payment" }).click();
         await expect(page.getByText("Enter a valid payment date up to today.")).toBeVisible();
-        await page.getByLabel("Payment date (Manila)").fill("2025-01-01");
+        await page.getByLabel("Payment date (Asia/Manila)").fill("2025-01-01");
         await page.getByRole("button", { name: "Confirm payment" }).click();
         await expect(page.locator("article strong")).toHaveText("PAYMENT CONFIRMED");
         await page.reload();
@@ -405,6 +405,21 @@ test("local staff callback, role checks, logout and replay denial", async ({ pag
           ]);
         }
         await page.getByRole("link", { name: "Rates & payment" }).click();
+        for (const [zone, open, close] of [
+          ["Asia/Tokyo", "480", "1080"],
+          ["Asia/Manila", "360", "1440"],
+        ]) {
+          await page.getByLabel("Time zone").selectOption(zone);
+          await page.getByLabel("Opening time").selectOption(open);
+          await page.getByLabel("Closing time").selectOption(close);
+          page.once("dialog", (d) => d.accept());
+          await page.getByRole("button", { name: "Save center hours" }).click();
+          await expect(page.getByText("Center settings saved.")).toBeVisible();
+          await page.reload();
+          await expect(page.getByLabel("Time zone")).toHaveValue(zone);
+          await expect(page.getByLabel("Opening time")).toHaveValue(open);
+          await expect(page.getByLabel("Closing time")).toHaveValue(close);
+        }
         await page.getByLabel("Instructions shown to families").fill("Test only");
         await page.getByRole("button", { name: "Save instructions" }).click();
         await expect(page.getByText("Saved", { exact: true })).toBeVisible();
