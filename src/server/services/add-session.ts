@@ -1,3 +1,4 @@
+import { lessonHours } from "@/domain/config";
 import { centerSettings } from "./center";
 import { z } from "zod";
 import { tutorRequest, reply, fail } from "./tutor.service";
@@ -31,7 +32,7 @@ export function addSession(req: Request) {
     const data = input.data,
       date = parseLocalDate(data.date);
     if (!date) return fail(422, "INVALID_DATE", "Choose a valid date.");
-    const config = await centerSettings();
+    const config = lessonHours(await centerSettings(), data.deliveryMode);
     const issue = validateSlot(
       { dayOfWeek: isoDayOfWeek(date), startMinute: data.startTime, endMinute: data.endTime },
       "time",

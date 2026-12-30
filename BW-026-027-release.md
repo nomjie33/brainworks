@@ -16,6 +16,10 @@ Only after verifying the database target, backup, applicable holds and owner aut
 
 ## Launch gate
 
+For Quezon City, verify the administrator can save Asia/Manila, 08:00–18:00 and all-day online lessons together. Reload before checking both delivery modes. In-person lessons must finish by 18:00. Online sessions can start at 00:00 or finish at 24:00. Use separate slots across midnight. Check a new request, acceptance, a manual lesson and a schedule change. Existing bookings keep their instants.
+
+Before reverting to a build without the online option, close intake and staff writes. Preserve the current schedule setting privately. The older validator rejects the extra `onlineAllDay` field, even when false. Restore the prior compatible setting under change control before rollback and verify health and schedule reads before reopening.
+
 Keep enrollment and live mail closed pending hosted recovery, alerts, sender and scheduling verification, final accessibility and performance checks, and owner acceptance. Use synthetic records for rehearsals. Record the approved build, tester, date, outcome and unresolved issues for each scenario.
 
 1. Submit adult and guardian requests and confirm the receipts and references.

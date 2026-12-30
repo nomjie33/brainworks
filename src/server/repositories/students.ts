@@ -17,7 +17,7 @@ type History = {
 };
 export async function studentsForTutor(tutor: string, id?: string) {
   const { rows } = await getPool().query(
-    `SELECT e.id,e.purchased_minutes AS "purchasedMinutes",e.cadence,e.start_date::text AS "startDate",
+    `SELECT e.id,e.delivery_mode AS "deliveryMode",e.purchased_minutes AS "purchasedMinutes",e.cadence,e.start_date::text AS "startDate",
  s.first_name AS "firstName",s.last_name AS "lastName",s.grade_level AS grade,
  ARRAY(SELECT o.name FROM enrollment_offerings eo JOIN offerings o ON eo.offering_id=o.id WHERE eo.enrollment_id=e.id ORDER BY o.name) AS programs,
  coalesce((SELECT json_agg(json_build_object('id',x.id,'startsAt',x.starts_at,'endsAt',x.ends_at,'cancelledAt',x.cancelled_at,'chargedMinutes',x.charged_minutes,'lesson',x.lesson,'source',x.source,'deliveryMode',x.delivery_mode,'branchId',x.branch_id) ORDER BY x.starts_at,x.id) FROM sessions x WHERE x.enrollment_id=e.id),'[]') AS history

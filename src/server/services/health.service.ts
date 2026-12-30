@@ -20,8 +20,8 @@ export async function getHealth(): Promise<HealthReport> {
   try {
     const dbOk = await pingDatabase();
     return { status: dbOk ? "ok" : "error", db: dbOk ? "ok" : "error", version };
-  } catch (error) {
-    console.error("Health check: database ping failed", error);
+  } catch {
+    console.error("Health check: database ping failed");
     return { status: "error", db: "error", version };
   }
 }
