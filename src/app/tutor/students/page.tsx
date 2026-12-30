@@ -1,3 +1,4 @@
+import { centerSettings } from "@/server/services/center";
 import Link from "next/link";
 import { auth } from "@/server/services/auth";
 import { requireRole } from "@/server/services/access.service";
@@ -18,7 +19,7 @@ export default async function Page() {
           <Link href="/tutor/calendar">My calendar</Link>
         </nav>
         <h1 className="text-3xl font-bold">My students</h1>
-        <StudentList />
+        <StudentList zone={(await centerSettings()).timeZone} />
       </div>
     </main>
   );

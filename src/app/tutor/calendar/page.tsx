@@ -1,3 +1,4 @@
+import { centerSettings } from "@/server/services/center";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getEnv } from "@/lib/env";
@@ -18,7 +19,7 @@ export default async function CalendarPage() {
           <Link href="/tutor/students">My students</Link>
         </nav>
         <h1 className="text-3xl font-bold">My calendar</h1>
-        <Calendar initialTime={new Date().getTime()} />
+        <Calendar center={await centerSettings()} initialTime={new Date().getTime()} />
       </div>
     </main>
   );

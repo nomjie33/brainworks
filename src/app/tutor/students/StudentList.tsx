@@ -19,12 +19,7 @@ type Details = Student & {
   guardianEmail?: string;
   sessions: { id: string; lesson: string; startsAt: string; status: string }[];
 };
-const date = new Intl.DateTimeFormat("en-PH", {
-  timeZone: "Asia/Manila",
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-const fmt = (iso: string) => date.format(new Date(iso));
+
 const button =
   "rounded-full border border-slate-400 px-5 py-2 font-semibold aria-pressed:bg-blue-900 aria-pressed:text-white";
 function Balance({ ledger: l }: { ledger: HoursLedger }) {
@@ -47,7 +42,13 @@ function Balance({ ledger: l }: { ledger: HoursLedger }) {
     </dl>
   );
 }
-export default function StudentList() {
+export default function StudentList({ zone }: { zone: string }) {
+  const date = new Intl.DateTimeFormat("en-PH", {
+    timeZone: zone,
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const fmt = (iso: string) => date.format(new Date(iso));
   const [status, filter] = useState("active");
   const [list, setList] = useState<{ status: string; items: Student[]; failed?: boolean }>();
   const [refresh, reload] = useState(0);
@@ -135,7 +136,7 @@ export default function StudentList() {
               <Balance ledger={s.ledger} />
               <p>
                 {s.nextSession
-                  ? "Next session · " + fmt(s.nextSession) + " Manila"
+                  ? "Next session · " + fmt(s.nextSession) + " " + zone
                   : "No upcoming session"}
               </p>
               {!s.ledger.availableMinutes && (
@@ -174,7 +175,7 @@ export default function StudentList() {
                 Guardian · {detail.guardianName} · {detail.guardianPhone} · {detail.guardianEmail}
               </p>
             )}
-            <h3 className="font-bold">Sessions · Manila</h3>
+            <h3 className="font-bold">Sessions · {zone}</h3>
             <ul className="divide-y">
               {detail.sessions.map((s) => (
                 <li key={s.id} className="py-3">

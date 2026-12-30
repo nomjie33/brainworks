@@ -32,7 +32,7 @@ export async function assignmentCron(request: Request) {
               "Reference " + job.reference,
               job.contact ? "Tutor contact · " + job.contact : "",
               job.sessions.length
-                ? "Your first two weeks of sessions (Manila time)\n" + job.sessions.join("\n")
+                ? "Your first two weeks of sessions (" + job.zone + ")\n" + job.sessions.join("\n")
                 : "Please contact the center to confirm your next session.",
               "Center contact · brainworks.system@gmail.com",
             ]

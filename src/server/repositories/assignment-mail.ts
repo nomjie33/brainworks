@@ -1,3 +1,4 @@
+import { readCenter } from "./center";
 import { getPool } from "./pool";
 
 type Job = {
@@ -10,12 +11,14 @@ type Job = {
   preferred: string | null;
   tutor: string | null;
   contact: string | null;
+  zone: string;
   sessions: string[];
   attempts: number;
 };
 
 // Re-evaluate eligibility on every run, including retries. Manila has no clock changes.
 export async function claimAssignments(now: Date, inbox: string | null) {
+  const { timeZone } = await readCenter();
   const { rows } = await getPool().query<Job>(
     `
 WITH due AS (
@@ -50,12 +53,12 @@ WITH due AS (
 )
 SELECT d.*,c.attempts,
  (SELECT string_agg(o.name,', ' ORDER BY o.name) FROM enrollment_offerings eo JOIN offerings o ON o.id=eo.offering_id WHERE eo.enrollment_id=d.id) AS programs,
- ARRAY(SELECT to_char(x.starts_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD HH24:MI')||' – '||to_char(x.ends_at AT TIME ZONE 'Asia/Manila','HH24:MI')||' · '||x.lesson
+ $3::text AS zone,ARRAY(SELECT to_char(x.starts_at AT TIME ZONE $3::text,'YYYY-MM-DD HH24:MI')||' – '||to_char(x.ends_at AT TIME ZONE $3::text,'HH24:MI')||' · '||x.lesson
  FROM sessions x WHERE x.enrollment_id=d.id AND x.tutor_id=d.tutor_id AND x.cancelled_at IS NULL AND x.ends_at>$1
  AND x.starts_at<(SELECT min(y.starts_at) FROM sessions y WHERE y.enrollment_id=d.id AND y.tutor_id=d.tutor_id AND y.cancelled_at IS NULL AND y.ends_at>$1)+interval '14 days'
  ORDER BY x.starts_at) AS sessions
  FROM candidates d JOIN claimed c ON c.enrollment_id=d.id AND c.type=d.kind AND c.recipient=d.recipient`,
-    [now, inbox],
+    [now, inbox, timeZone],
   );
   return rows;
 }

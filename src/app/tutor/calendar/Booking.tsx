@@ -1,8 +1,9 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { SlotEditor, clock, times, slot } from "../../SlotEditor";
+import { SlotEditor, clock, timeOptions, initialSlot } from "../../SlotEditor";
 import { formatHours, type WeeklySlot } from "@/domain/schedule/types";
 import { formatLocalDate, instantToZoned } from "@/domain/time/zoned";
+import type { SchedulingConfig } from "@/domain/config";
 type Student = {
   id: string;
   firstName: string;
@@ -15,14 +16,18 @@ type Student = {
 type Options = { students: Student[]; branches: { id: string; name: string; address: string }[] };
 const primary = "rounded-full bg-blue-900 text-white px-5 py-3 font-bold disabled:opacity-50";
 export default function Booking({
+  center,
   date,
   onClose,
   onSaved,
 }: {
+  center: SchedulingConfig;
   date: string;
   onClose: () => void;
   onSaved: (day: string) => void;
 }) {
+  const times = timeOptions(center),
+    slot = initialSlot(center);
   const ref = useRef<HTMLDialogElement>(null);
   const [options, setOptions] = useState<Options>();
   const [id, choose] = useState("");
@@ -33,7 +38,7 @@ export default function Booking({
   const [busy, save] = useState(false);
   const student = options?.students.find((s) => s.id === id);
   const minimum = [
-    formatLocalDate(instantToZoned(new Date(), "Asia/Manila").date),
+    formatLocalDate(instantToZoned(new Date(), center.timeZone).date),
     student?.startDate ?? "",
   ]
     .sort()
@@ -113,7 +118,7 @@ export default function Booking({
           Close
         </button>
       </div>
-      <p className="my-3 text-sm">All times are in Manila.</p>
+      <p className="my-3 text-sm">All times are in {center.timeZone}.</p>
       {!options ? (
         !error && <p role="status">Loading students…</p>
       ) : !student ? (
@@ -187,7 +192,7 @@ export default function Booking({
                     <option value="BIWEEKLY">Every two weeks</option>
                   </select>
                 </label>
-                <SlotEditor slots={slots} setSlots={setSlots} />
+                <SlotEditor center={center} slots={slots} setSlots={setSlots} />
               </>
             ) : (
               <>
@@ -195,7 +200,10 @@ export default function Booking({
                   {["startTime", "endTime"].map((name, i) => (
                     <label key={name}>
                       {i ? "End time" : "Start time"}
-                      <select name={name} defaultValue={i ? "17:00" : "16:00"}>
+                      <select
+                        name={name}
+                        defaultValue={clock(i ? slot.endMinute : slot.startMinute)}
+                      >
                         {times.slice(i, i ? undefined : -1).map((t) => (
                           <option key={t}>{clock(t)}</option>
                         ))}

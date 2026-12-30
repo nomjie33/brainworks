@@ -11,13 +11,8 @@ import {
 } from "@/domain/time/zoned";
 import { getSessionStatus } from "@/domain/sessions/status";
 import { computeCancellationCharge } from "@/domain/hours/cancellation";
-const zone = "Asia/Manila";
-const local = (ms: number) => instantToZoned(new Date(ms), zone).date;
-const clock = new Intl.DateTimeFormat("en-US", {
-  timeZone: zone,
-  hour: "numeric",
-  minute: "2-digit",
-});
+import type { SchedulingConfig } from "@/domain/config";
+
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const style =
   "rounded-full border border-slate-400 bg-white px-4 py-2 font-semibold hover:bg-blue-50 focus-visible:outline-4 focus-visible:outline-blue-700";
@@ -37,15 +32,29 @@ const timing = (s: Entry) => ({
   endsAt: new Date(s.endsAt),
   cancelledAt: s.cancelledAt ? new Date(s.cancelledAt) : null,
 });
-const period = (s: Entry) =>
-  clock.format(new Date(s.startsAt)) + " – " + clock.format(new Date(s.endsAt));
+
 const colors = {
   UPCOMING: "bg-blue-50 border-blue-500",
   ONGOING: "bg-emerald-50 border-emerald-600",
   COMPLETED: "bg-slate-100 border-slate-500",
   CANCELLED: "bg-rose-50 border-rose-600",
 };
-export default function Calendar({ initialTime }: { initialTime: number }) {
+export default function Calendar({
+  initialTime,
+  center,
+}: {
+  initialTime: number;
+  center: SchedulingConfig;
+}) {
+  const zone = center.timeZone;
+  const local = (ms: number) => instantToZoned(new Date(ms), zone).date;
+  const clock = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const period = (s: Entry) =>
+    clock.format(new Date(s.startsAt)) + " – " + clock.format(new Date(s.endsAt));
   const [now, setNow] = useState(initialTime);
   const [day, setDay] = useState(local(initialTime));
   const week = startOfIsoWeek(day);
@@ -113,6 +122,7 @@ export default function Calendar({ initialTime }: { initialTime: number }) {
     <div className="space-y-5">
       {booking && (
         <Booking
+          center={center}
           date={booking}
           onClose={() => setBooking("")}
           onSaved={(date) => {
@@ -145,7 +155,7 @@ export default function Calendar({ initialTime }: { initialTime: number }) {
           →
         </button>
         <p className="font-bold">
-          {start} – {formatLocalDate(days[6].date)} · Manila
+          {start} – {formatLocalDate(days[6].date)} · {zone}
         </p>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
@@ -253,7 +263,7 @@ export default function Calendar({ initialTime }: { initialTime: number }) {
               {selected.lesson} · {selected.branch ?? "Online"}
             </p>
             <p>
-              {formatLocalDate(local(Date.parse(selected.startsAt)))} · {period(selected)} Manila
+              {formatLocalDate(local(Date.parse(selected.startsAt)))} · {period(selected)} {zone}
             </p>
             <p>{state(selected)}</p>
             <button disabled={saving} className={style} onClick={() => dialog.current?.close()}>

@@ -1,3 +1,4 @@
+import { centerSettings } from "./center";
 import { z } from "zod";
 import { tutorRequest, fail, reply } from "./tutor.service";
 import { replaceSchedule } from "@/server/repositories/edit-schedule";
@@ -29,9 +30,11 @@ export function editSchedule(req: Request, id: string) {
     if (!parsed.success || !parseLocalDate(parsed.data.effectiveFrom))
       return fail(422, "INVALID_SCHEDULE", "Check the date, cadence and slots.");
     const { slots } = parsed.data;
-    const issue = slots.flatMap((s) => validateSlot(s, "slots"))[0] ?? findOverlaps(slots)[0];
+    const config = await centerSettings();
+    const issue =
+      slots.flatMap((s) => validateSlot(s, "slots", config))[0] ?? findOverlaps(slots)[0];
     if (issue) return fail(422, issue.code, issue.message);
-    const result = await replaceSchedule(tutor, id, parsed.data);
+    const result = await replaceSchedule(tutor, id, parsed.data, config.timeZone);
     if (result === "NOT_FOUND") return fail(404, result, "Student unavailable.");
     if (result === "BRANCH_FULL") return fail(409, result, "The branch is full or unavailable.");
     if (result === "INVALID_DATE")

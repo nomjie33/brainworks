@@ -1,3 +1,5 @@
+import { readCenter } from "./center";
+import { validateSlot } from "@/domain/schedule/validate";
 import { hasCapacity } from "./capacity";
 import { getPool } from "./pool";
 import { generateSessions } from "@/domain/schedule/generate";
@@ -62,13 +64,16 @@ export async function claimStudent(tutor: string, id: string) {
     } = await db.query("SELECT available_minutes FROM balances WHERE enrollment_id=$1", [id]);
     if (!balance?.available_minutes) return "INVALID_SCHEDULE";
     if (!startDate || !pattern?.length || !e.lesson) return "INVALID_SCHEDULE";
+    const config = await readCenter(db);
+    if (pattern.some((slot) => validateSlot(slot, "slots", config).length))
+      return "INVALID_SCHEDULE";
     const sessions = generateSessions({
       slots: pattern,
       startDate,
       cadence: e.cadence,
       budgetMinutes: balance.available_minutes,
       resumeAfter: e.revision ? new Date() : undefined,
-      timeZone: "Asia/Manila",
+      timeZone: config.timeZone,
     });
     const starts = sessions.map((s) => s.startsAt),
       ends = sessions.map((s) => s.endsAt);

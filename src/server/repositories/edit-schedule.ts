@@ -9,11 +9,12 @@ import {
   instantToZoned,
   formatLocalDate,
 } from "@/domain/time/zoned";
-const zone = "Asia/Manila";
+
 export async function replaceSchedule(
   tutor: string,
   id: string,
   edit: { effectiveFrom: string; cadence: Cadence; slots: WeeklySlot[] },
+  zone: string,
 ) {
   const db = await getPool().connect();
   let committed = false;

@@ -1,3 +1,4 @@
+import { centerSettings } from "./center";
 import { z } from "zod";
 import { tutorRequest, reply, fail } from "./tutor.service";
 import { parseLocalDate, isoDayOfWeek, zonedToInstant } from "@/domain/time/zoned";
@@ -30,15 +31,17 @@ export function addSession(req: Request) {
     const data = input.data,
       date = parseLocalDate(data.date);
     if (!date) return fail(422, "INVALID_DATE", "Choose a valid date.");
+    const config = await centerSettings();
     const issue = validateSlot(
       { dayOfWeek: isoDayOfWeek(date), startMinute: data.startTime, endMinute: data.endTime },
       "time",
+      config,
     )[0];
     if (issue) return fail(422, issue.code, issue.message);
     const result = await bookSession(tutor, {
       ...data,
-      startsAt: zonedToInstant(date, data.startTime, "Asia/Manila"),
-      endsAt: zonedToInstant(date, data.endTime, "Asia/Manila"),
+      startsAt: zonedToInstant(date, data.startTime, config.timeZone),
+      endsAt: zonedToInstant(date, data.endTime, config.timeZone),
     });
     if (result === "NOT_FOUND") return fail(404, result, "Student unavailable.");
     if (result === "INVALID_DATE")

@@ -1,3 +1,4 @@
+import { centerSettings } from "@/server/services/center";
 import { auth, signOut } from "@/server/services/auth";
 import { requireRole } from "@/server/services/access.service";
 import { redirect, notFound } from "next/navigation";
@@ -32,7 +33,9 @@ export default async function Portal() {
             <button className="rounded-full border px-6 py-2">Sign out</button>
           </form>
         </header>
-        <p className="text-sm text-slate-600">Student pool · All times in Manila</p>
+        <p className="text-sm text-slate-600">
+          Student pool · All times in {(await centerSettings()).timeZone}
+        </p>
         <StudentPool requestedMe={pool.requestedMe} others={pool.others} />
         <section className="space-y-3">
           <h2 className="text-xl font-bold">
