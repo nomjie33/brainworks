@@ -13,6 +13,10 @@ if (!baseUrl) {
   process.exit(2);
 }
 
+if (!URL.canParse(baseUrl) || !/^https?:$/i.test(new URL(baseUrl).protocol)) {
+  console.error("Invalid health check URL");
+  process.exit(2);
+}
 const healthUrl = new URL("/api/health", baseUrl).toString();
 const attempts = Number(process.env.SMOKE_ATTEMPTS ?? 5);
 const delayMs = Number(process.env.SMOKE_DELAY_MS ?? 10_000);
@@ -29,7 +33,7 @@ async function check() {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
     const hint = bypass ? "" : " (protected deployment? set VERCEL_AUTOMATION_BYPASS_SECRET)";
-    return `expected JSON, got HTTP ${response.status} ${contentType || "no content-type"}${hint}`;
+    return `expected JSON, got HTTP ${response.status}${hint}`;
   }
   const body = await response.json();
   if (response.status === 401 && body?.error?.message === "Protected deployment") {
@@ -37,10 +41,11 @@ async function check() {
       ? "blocked by Vercel Authentication: VERCEL_AUTOMATION_BYPASS_SECRET is wrong for this project"
       : "blocked by Vercel Authentication: set VERCEL_AUTOMATION_BYPASS_SECRET";
   }
-  if (response.status !== 200 || body.status !== "ok" || body.db !== "ok") {
-    return `unhealthy: HTTP ${response.status} ${JSON.stringify(body)}`;
+  if (response.status !== 200 || body?.status !== "ok" || body?.db !== "ok") {
+    return `unhealthy: HTTP ${response.status}`;
   }
-  console.log(`Healthy: ${healthUrl} version=${body.version}`);
+  const version = /^[a-f0-9]{7,40}$/i.test(String(body.version)) ? body.version : "unknown";
+  console.log(`Healthy: version=${version}`);
   return null;
 }
 
@@ -48,11 +53,11 @@ for (let attempt = 1; attempt <= attempts; attempt++) {
   let problem;
   try {
     problem = await check();
-  } catch (error) {
-    problem = `request failed: ${error instanceof Error ? error.message : String(error)}`;
+  } catch {
+    problem = "request failed or returned invalid JSON";
   }
   if (problem === null) process.exit(0);
-  console.error(`Attempt ${attempt}/${attempts}: ${healthUrl} ${problem}`);
+  console.error(`Attempt ${attempt}/${attempts}: ${problem}`);
   if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
