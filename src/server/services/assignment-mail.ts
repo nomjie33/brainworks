@@ -41,7 +41,9 @@ export async function assignmentCron(request: Request) {
               "Reference " + job.reference,
               "Programs · " + (job.programs || "See enrollment"),
               "Preferred tutor · " + (job.preferred || "No preference"),
-              new URL("/admin?q=" + encodeURIComponent(job.reference), AUTH_URL).href,
+              testDelivery()
+                ? "Open the Brainworks preview admin list and search for the reference above."
+                : new URL("/admin?q=" + encodeURIComponent(job.reference), AUTH_URL).href,
             ];
         let provider = null;
         try {
