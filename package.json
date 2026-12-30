@@ -18,9 +18,9 @@
   },
   "dependencies": {
     "@sentry/nextjs": "^11.4.0",
+    "brainworks-smtp": "npm:nodemailer@11.4.1",
     "next": "16.5.3",
     "next-auth": "^5.0.0-beta.32",
-    "nodemailer": "^8.0.11",
     "pg": "^8.23.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -31,7 +31,6 @@
     "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22.20.5",
-    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",

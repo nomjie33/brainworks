@@ -23,7 +23,8 @@ export function mailReady() {
 export async function sendMessage({ to, subject, text, key }: Message): Promise<string | null> {
   if (!mailReady() || !allowRecipient(to)) return null;
   if (process.env.MAIL_PROVIDER === "gmail-pilot") {
-    const { createTransport } = await import("nodemailer");
+    // Keep the SMTP transport independent of Auth.js's unused optional v8 peer.
+    const { createTransport } = await import("brainworks-smtp");
     const transport = createTransport({
       host: "smtp.gmail.com",
       port: 465,

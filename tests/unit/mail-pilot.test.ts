@@ -1,7 +1,7 @@
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { sendMessage } from "@/server/services/mail";
 const { smtp, send } = vi.hoisted(() => ({ smtp: vi.fn(), send: vi.fn() }));
-vi.mock("nodemailer", () => ({ createTransport: smtp }));
+vi.mock("brainworks-smtp", () => ({ createTransport: smtp }));
 const message = { to: "fixture@gmail.com", subject: "[TEST] Demo", text: "Synthetic" };
 beforeEach(() => {
   vi.stubEnv("MAIL_PROVIDER", "gmail-pilot");
