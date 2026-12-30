@@ -5,12 +5,14 @@ import { migrate } from "../../scripts/migrations.mjs";
 import { GET as list } from "@/app/api/admin/enrollments/route";
 import * as branches from "@/app/api/admin/branches/route";
 import { POST } from "@/app/api/admin/enrollments/[id]/confirm-payment/route";
-import { GET as settings, PUT } from "@/app/api/admin/settings/route";
+import { GET as settings, PATCH as saveCenter, PUT } from "@/app/api/admin/settings/route";
 import { GET as rates, PATCH } from "@/app/api/admin/offerings/route";
 import * as tutors from "@/app/api/admin/tutors/route";
 import * as categories from "@/app/api/admin/offering-categories/route";
 import { POST as createOffering } from "@/app/api/admin/offerings/route";
 import { readTutors, readOfferings } from "@/server/repositories/catalog.repository";
+import { readOptions } from "@/server/repositories/enrollment-options.repository";
+import { planSchedule } from "@/domain";
 const schema = "payments_" + randomUUID().replaceAll("-", "");
 const db = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -21,6 +23,48 @@ let actor: string | undefined;
 vi.mock("@/server/services/auth", () => ({ auth: async () => ({ user: { id: actor } }) }));
 vi.mock("@/lib/env", () => ({ getEnv: () => ({ FLAG_ADMIN_PORTAL: true }) }));
 const origin = "https://example.invalid";
+it("restricts center changes and publishes validated, audited hours", async () => {
+  const center = { timeZone: "Asia/Tokyo", operatingStartMinute: 480, operatingEndMinute: 1080 };
+  const update = (fields: object) => saveCenter(req("PATCH", { center: { ...center, ...fields } }));
+  actor = "mentor";
+  expect((await update({})).status).toBe(403);
+  actor = "admin";
+  for (const invalid of [
+    { timeZone: "bad" },
+    { operatingStartMinute: 485 },
+    { operatingEndMinute: 480 },
+    { operatingEndMinute: 1470 },
+  ])
+    expect((await update(invalid)).status).toBe(422);
+  expect((await update({})).status).toBe(200);
+  expect((await (await settings(req())).json()).center).toMatchObject(center);
+  const config = (await readOptions()).center;
+  expect(config).toMatchObject(center);
+  const plan = (startMinute: number) =>
+    planSchedule(
+      {
+        startDate: "2031-05-05",
+        purchasedHours: 1,
+        cadence: "WEEKLY",
+        slots: [{ dayOfWeek: 1, startMinute, endMinute: startMinute + 60 }],
+      },
+      { config, now: new Date("2031-05-01T00:00:00Z") },
+    );
+  expect(plan(450).ok).toBe(false);
+  expect(plan(1050).ok).toBe(false);
+  const accepted = plan(480);
+  expect(accepted.ok).toBe(true);
+  if (accepted.ok)
+    expect(accepted.value.sessions[0].startsAt.toISOString()).toBe("2031-05-04T23:00:00.000Z");
+  expect(
+    (await db.query("SELECT actor_id FROM audit_log WHERE entity_id='centerSchedule'")).rows,
+  ).toEqual([{ actor_id: "admin" }]);
+  expect(
+    (await update({ timeZone: "Asia/Manila", operatingStartMinute: 360, operatingEndMinute: 1440 }))
+      .status,
+  ).toBe(200);
+  actor = undefined;
+});
 it("restricts location changes, protects existing capacity and records edits", async () => {
   actor = "mentor";
   const data = { name: "Demo", address: "Test Street", capacity: 2 };
@@ -138,7 +182,7 @@ it("changes the current rate and instructions without rewriting historical rates
   expect((await PUT(req("PUT", { paymentInstructions: "Synthetic instructions" }))).status).toBe(
     200,
   );
-  expect(await (await settings(req())).json()).toEqual({
+  expect(await (await settings(req())).json()).toMatchObject({
     paymentInstructions: "Synthetic instructions",
   });
   expect((await (await rates(req())).json()).offerings).toContainEqual({

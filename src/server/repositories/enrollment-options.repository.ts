@@ -1,3 +1,4 @@
+import { readCenter } from "./center";
 import { getPool } from "./pool";
 export async function readOptions() {
   const db = getPool();
@@ -12,6 +13,7 @@ export async function readOptions() {
   );
   const text = instructions.rows[0]?.value;
   return {
+    center: await readCenter(db),
     branches: branches.rows,
     rates: Object.fromEntries(rates.rows.map((r) => [r.id, r.cents])),
     instructions: typeof text === "string" ? text : "",

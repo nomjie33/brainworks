@@ -1,3 +1,4 @@
+import { centerSettings } from "./center";
 import { mailReady, sendMessage } from "./mail";
 import { createHash } from "node:crypto";
 import { allowRecipient, mailSubject, receiptBody } from "./preview-mail";
@@ -82,7 +83,9 @@ export async function submit(raw: unknown) {
     );
   const input = parsed.data;
   const now = new Date();
-  const plan = planSchedule(input, { now });
+  const config = await centerSettings().catch(() => null);
+  if (!config) return failure(503, "UNAVAILABLE", "Center hours unavailable. Please retry.");
+  const plan = planSchedule(input, { now, config });
   if (!plan.ok)
     return failure(
       422,

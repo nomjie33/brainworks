@@ -1,16 +1,28 @@
+import type { SchedulingConfig } from "@/domain/config";
 import type { WeeklySlot } from "@/domain/schedule/types";
 export const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-export const times = Array.from({ length: 37 }, (_, i) => 360 + i * 30);
+export const timeOptions = (c: SchedulingConfig) =>
+  Array.from(
+    { length: 1 + (c.operatingEndMinute - c.operatingStartMinute) / 30 },
+    (_, i) => c.operatingStartMinute + i * 30,
+  );
 export const clock = (m: number) =>
   String(Math.floor(m / 60)).padStart(2, "0") + ":" + (m % 60 ? "30" : "00");
-export const slot = { dayOfWeek: 1, startMinute: 960, endMinute: 1020 };
+export function initialSlot(c: SchedulingConfig) {
+  const startMinute = Math.max(c.operatingStartMinute, Math.min(960, c.operatingEndMinute - 60));
+  return { dayOfWeek: 1, startMinute, endMinute: Math.min(startMinute + 60, c.operatingEndMinute) };
+}
 export function SlotEditor({
+  center,
   slots,
   setSlots,
 }: {
+  center: SchedulingConfig;
   slots: WeeklySlot[];
   setSlots: (value: WeeklySlot[]) => void;
 }) {
+  const times = timeOptions(center),
+    slot = initialSlot(center);
   function edit(index: number, patch: Partial<WeeklySlot>) {
     setSlots(slots.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   }

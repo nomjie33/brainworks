@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { planSchedule, type WeeklySlot, type Cadence } from "@/domain";
 import type { Options } from "@/server/services/enrollment-options.service";
 const steps = ["Details", "Program", "Schedule", "Review"];
-import { SlotEditor, slot, days, clock } from "../SlotEditor";
+import { SlotEditor, initialSlot, days, clock } from "../SlotEditor";
 const money = (cents: number) =>
   new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(
     Math.round(cents) / 100,
@@ -13,7 +13,7 @@ export default function Wizard({ data }: { data: Options }) {
   const [step, setStep] = useState(0);
   const [info, setInfo] = useState<Record<string, string>>({});
   const [ids, setIds] = useState<string[]>([]);
-  const [slots, setSlots] = useState<WeeklySlot[]>([slot]);
+  const [slots, setSlots] = useState<WeeklySlot[]>([initialSlot(data.center)]);
   const [cadence, setCadence] = useState<Cadence>("WEEKLY");
   const [error, setError] = useState("");
   const submissionKey = useRef("");
@@ -26,7 +26,7 @@ export default function Wizard({ data }: { data: Options }) {
   const hours = Number(info.hours);
   const plan = planSchedule(
     { purchasedHours: hours, startDate: info.startDate ?? "", cadence, slots },
-    { now: new Date() },
+    { now: new Date(), config: data.center },
   );
   const preview = plan.ok ? plan.value.preview : null;
   const selected = data.groups.flatMap((g) => g.offerings).filter((o) => ids.includes(o.id));
@@ -278,8 +278,11 @@ export default function Wizard({ data }: { data: Options }) {
               </label>
             )}
           </div>
-          <p>Manila time (UTC+8) · 06:00 to midnight</p>
-          <SlotEditor slots={slots} setSlots={setSlots} />{" "}
+          <p>
+            {data.center.timeZone} · {clock(data.center.operatingStartMinute)} to{" "}
+            {clock(data.center.operatingEndMinute)}
+          </p>
+          <SlotEditor center={data.center} slots={slots} setSlots={setSlots} />{" "}
           {!plan.ok && info.hours && info.startDate && (
             <p role="status">{plan.issues[0].message}</p>
           )}
@@ -311,7 +314,8 @@ export default function Wizard({ data }: { data: Options }) {
           </p>
           {slots.map((s, i) => (
             <p key={i}>
-              {days[s.dayOfWeek - 1]} {clock(s.startMinute)}–{clock(s.endMinute)} Manila
+              {days[s.dayOfWeek - 1]} {clock(s.startMinute)}–{clock(s.endMinute)}{" "}
+              {data.center.timeZone}
             </p>
           ))}
         </>
