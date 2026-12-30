@@ -1,12 +1,15 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import { parseLocalDate, zonedToInstant } from "@/domain/time/zoned";
 import { useRouter } from "next/navigation";
 export default function Editor({
+  zone,
   kind,
   id = "",
   title,
   value,
 }: {
+  zone?: string;
   kind: "rate" | "payment" | "instructions";
   id?: string;
   title?: string;
@@ -26,7 +29,8 @@ export default function Editor({
     setSaved(false);
     try {
       if (payment) {
-        const date = new Date(String(values.paidAt) + "T00:00:00+08:00");
+        const day = parseLocalDate(String(values.paidAt));
+        const date = day && zone ? zonedToInstant(day, 0, zone) : new Date(NaN);
         if (!Number.isFinite(+date) || +date > Date.now()) {
           setError("Enter a valid payment date up to today.");
           return;
@@ -92,7 +96,7 @@ export default function Editor({
         {payment && (
           <>
             <label>
-              Payment date (Manila)
+              Payment date ({zone})
               <input name="paidAt" type="date" required />
             </label>
             <label>

@@ -16,7 +16,7 @@ export async function dispatchPaymentReceipts(id: string) {
         "Payment received",
         "Reference " + row.reference_code,
         "Amount received: PHP " + row.payment_amount,
-        "Payment date: " + row.date + " (Manila)",
+        "Payment date: " + row.date + " (" + row.zone + ")",
         "We will email your tutor details once a tutor has accepted and three days have passed since payment confirmation.",
       ].join("\n\n");
       let providerId: string | null = null;

@@ -1,9 +1,11 @@
+import { centerSettings } from "@/server/services/center";
 import Link from "next/link";
 import { auth, signOut } from "@/server/services/auth";
 import { requireRole } from "@/server/services/access.service";
 import { redirect, notFound } from "next/navigation";
 import { getEnv } from "@/lib/env";
 import { statuses } from "@/schemas/admin";
+import CenterEditor from "./CenterEditor";
 import Editor from "./editor";
 import {
   dashboard,
@@ -24,6 +26,7 @@ export default async function Portal({
   if (result.status === 401) redirect("/login");
   if (result.status !== 200) notFound();
   const { q = "", status = "", view, offset = "0" } = await searchParams;
+  const center = await centerSettings();
   const pricing = view === "pricing";
   const locations = view === "branches" ? await branchDashboard() : null;
   const directory = view === "directory" ? await directoryDashboard() : null;
@@ -98,6 +101,7 @@ export default async function Portal({
           </p>
         ) : data.kind === "pricing" ? (
           <>
+            <CenterEditor center={center} />
             <h2>Payment instructions</h2>
             <Editor kind="instructions" value={data.paymentInstructions} />
             <h2>Hourly rates</h2>
@@ -150,7 +154,12 @@ export default async function Portal({
                 {e.status === "SUBMITTED" && (
                   <details>
                     <summary>Record payment</summary>
-                    <Editor kind="payment" id={e.id} value={e.amountDue ?? ""} />
+                    <Editor
+                      zone={center.timeZone}
+                      kind="payment"
+                      id={e.id}
+                      value={e.amountDue ?? ""}
+                    />
                   </details>
                 )}
                 <EnrollmentActions id={e.id} reference={e.reference} status={e.status} />

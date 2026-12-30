@@ -1,3 +1,4 @@
+import { centerSchema } from "./center";
 import { z } from "zod";
 export const statuses = [
   "SUBMITTED",
@@ -58,6 +59,7 @@ export const adminCommand = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("rates") }),
   z.object({ kind: z.literal("settings") }),
+  z.strictObject({ kind: z.literal("center"), center: centerSchema }),
   z.object({
     kind: z.literal("instructions"),
     paymentInstructions: z.string().trim().min(1).max(4000),

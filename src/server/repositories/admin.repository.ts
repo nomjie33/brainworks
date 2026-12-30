@@ -1,3 +1,4 @@
+import { readCenter } from "./center";
 import { getPool } from "./pool";
 import type { AdminCommand } from "@/schemas/admin";
 export class AdminConflict extends Error {}
@@ -49,7 +50,10 @@ export function adminRead(
     case "settings":
       return db
         .query<{ value: string }>("SELECT value FROM settings WHERE key='paymentInstructions'")
-        .then((r) => ({ paymentInstructions: r.rows[0]?.value ?? "" }));
+        .then(async (r) => ({
+          center: await readCenter(db),
+          paymentInstructions: r.rows[0]?.value ?? "",
+        }));
     case "rates":
       return db
         .query<{
@@ -78,6 +82,7 @@ export async function adminWrite(
         | "createBranch"
         | "editBranch"
         | "payment"
+        | "center"
         | "instructions"
         | "rate";
     }
@@ -221,13 +226,18 @@ export async function adminWrite(
       ).rows[0];
     } else {
       entity = "setting";
-      id = "paymentInstructions";
+      id = command.kind === "center" ? "centerSchedule" : "paymentInstructions";
       await db.query("SELECT pg_advisory_xact_lock(730009)");
       before = (await db.query("SELECT value FROM settings WHERE key=$1", [id])).rows[0] ?? null;
       after = (
         await db.query(
-          "INSERT INTO settings(key,value) VALUES ($1,to_jsonb($2::text)) ON CONFLICT(key) DO UPDATE SET value=excluded.value RETURNING value",
-          [id, command.paymentInstructions],
+          "INSERT INTO settings(key,value) VALUES ($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=excluded.value RETURNING value",
+          [
+            id,
+            JSON.stringify(
+              command.kind === "center" ? command.center : command.paymentInstructions,
+            ),
+          ],
         )
       ).rows[0];
     }
