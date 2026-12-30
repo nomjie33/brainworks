@@ -1,11 +1,14 @@
 import { getEnv } from "@/lib/env";
 export const dynamic = "force-dynamic";
-export default function Home() {
+export default async function Home() {
   if (process.env.BRAINWORKS_NETLIFY_TEST === "true") {
+    const { getHealth } = await import("@/server/services/health.service");
+    const health = await getHealth().catch(() => null);
     return (
       <main className="grid min-h-screen place-content-center gap-4 bg-blue-50 p-6 text-center text-slate-900">
         <h1 className="font-serif text-4xl font-bold text-blue-900">Brainworks</h1>
         <p>Hosting test · Enrollment is closed.</p>
+        <p>Database {health?.status === "ok" ? "connected" : "unavailable"}</p>
         <p className="text-sm">Build {process.env.BRAINWORKS_TEST_COMMIT}</p>
       </main>
     );
