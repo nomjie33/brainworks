@@ -1,4 +1,5 @@
 "use client";
+import { lessonHours } from "@/domain/config";
 import Challenge from "./challenge";
 import { useRef, useState } from "react";
 import { planSchedule, type WeeklySlot, type Cadence } from "@/domain";
@@ -12,8 +13,9 @@ const money = (cents: number) =>
 export default function Wizard({ data }: { data: Options }) {
   const [step, setStep] = useState(0);
   const [info, setInfo] = useState<Record<string, string>>({});
+  const scheduleHours = lessonHours(data.center, info.deliveryMode ?? "ONLINE");
   const [ids, setIds] = useState<string[]>([]);
-  const [slots, setSlots] = useState<WeeklySlot[]>([initialSlot(data.center)]);
+  const [slots, setSlots] = useState<WeeklySlot[]>([initialSlot(scheduleHours)]);
   const [cadence, setCadence] = useState<Cadence>("WEEKLY");
   const [error, setError] = useState("");
   const submissionKey = useRef("");
@@ -26,7 +28,7 @@ export default function Wizard({ data }: { data: Options }) {
   const hours = Number(info.hours);
   const plan = planSchedule(
     { purchasedHours: hours, startDate: info.startDate ?? "", cadence, slots },
-    { now: new Date(), config: data.center },
+    { now: new Date(), config: scheduleHours },
   );
   const preview = plan.ok ? plan.value.preview : null;
   const selected = data.groups.flatMap((g) => g.offerings).filter((o) => ids.includes(o.id));
@@ -259,7 +261,26 @@ export default function Wizard({ data }: { data: Options }) {
               Delivery
               <select
                 value={info.deliveryMode ?? "ONLINE"}
-                onChange={(e) => change("deliveryMode", e.target.value)}
+                onChange={(e) => {
+                  const mode = e.target.value;
+                  const next = lessonHours(data.center, mode);
+                  if (
+                    slots.some(
+                      (s) =>
+                        s.startMinute < next.operatingStartMinute ||
+                        s.endMinute > next.operatingEndMinute,
+                    )
+                  ) {
+                    if (
+                      !window.confirm(
+                        "Some times are outside branch hours. Reset the slots to change location?",
+                      )
+                    )
+                      return;
+                    setSlots([initialSlot(next)]);
+                  }
+                  change("deliveryMode", mode);
+                }}
               >
                 <option value="ONLINE">Online</option>
                 <option value="IN_PERSON" disabled={!data.branches.length}>
@@ -286,10 +307,10 @@ export default function Wizard({ data }: { data: Options }) {
             )}
           </div>
           <p>
-            {data.center.timeZone} · {clock(data.center.operatingStartMinute)} to{" "}
-            {clock(data.center.operatingEndMinute)}
+            {scheduleHours.timeZone} · {clock(scheduleHours.operatingStartMinute)} to{" "}
+            {clock(scheduleHours.operatingEndMinute)}
           </p>
-          <SlotEditor center={data.center} slots={slots} setSlots={setSlots} />{" "}
+          <SlotEditor center={scheduleHours} slots={slots} setSlots={setSlots} />{" "}
           {!plan.ok && info.hours && info.startDate && (
             <p role="status">{plan.issues[0].message}</p>
           )}
@@ -322,7 +343,7 @@ export default function Wizard({ data }: { data: Options }) {
           {slots.map((s, i) => (
             <p key={i}>
               {days[s.dayOfWeek - 1]} {clock(s.startMinute)}–{clock(s.endMinute)}{" "}
-              {data.center.timeZone}
+              {scheduleHours.timeZone}
             </p>
           ))}
         </>

@@ -1,3 +1,4 @@
+import { lessonHours } from "@/domain/config";
 import { readCenter } from "./center";
 import { validateSlot } from "@/domain/schedule/validate";
 import { hasCapacity } from "./capacity";
@@ -64,7 +65,7 @@ export async function claimStudent(tutor: string, id: string) {
     } = await db.query("SELECT available_minutes FROM balances WHERE enrollment_id=$1", [id]);
     if (!balance?.available_minutes) return "INVALID_SCHEDULE";
     if (!startDate || !pattern?.length || !e.lesson) return "INVALID_SCHEDULE";
-    const config = await readCenter(db);
+    const config = lessonHours(await readCenter(db), e.delivery_mode);
     if (pattern.some((slot) => validateSlot(slot, "slots", config).length))
       return "INVALID_SCHEDULE";
     const sessions = generateSessions({

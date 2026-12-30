@@ -17,6 +17,7 @@ export default function CenterEditor({ center }: { center: SchedulingConfig }) {
         const data = new FormData(e.currentTarget);
         const next = {
           timeZone: String(data.get("timeZone")),
+          onlineAllDay: data.has("onlineAllDay"),
           operatingStartMinute: Number(data.get("open")),
           operatingEndMinute: Number(data.get("close")),
         };
@@ -81,6 +82,10 @@ export default function CenterEditor({ center }: { center: SchedulingConfig }) {
           </select>
         </label>
       ))}
+      <label>
+        <input type="checkbox" name="onlineAllDay" defaultChecked={center.onlineAllDay} />
+        Allow online lessons 24 hours a day. The hours above then apply only in person.
+      </label>
       <button disabled={busy}>Save center hours</button>
       <p role="status">{status}</p>
     </form>

@@ -96,7 +96,7 @@ These are the latest answers in `05-open-questions.md` and take precedence over 
 - Do **not** permit sessions to consume more than the student's available paid hours. Do not create an over-hours exception just because an older milestone suggests one.
 - A cancelled session returns unused time for manual rescheduling; there is no automatic reschedule and no cancellation email. Once a session has run for 30 minutes, charge elapsed time against purchased hours (e.g. 30 minutes elapsed consumes 0.5 h). Preserve cancellation actor/time/reason in the audit trail.
 - One enrollment may cover multiple offerings, including general homework/school-work help. CET means college entrance preparation; HSET means high-school entrance preparation; admins can manage offerings.
-- Center time zone is UTC+08:00; open every day 06:00–24:00. Admin can configure it.
+- Quezon City uses Asia/Manila. In-person lessons run daily from 08:00 to 18:00. Online lessons can use all 24 hours. Administrators control the branch hours and the all-day online option. Existing configurations retain their saved limits until updated.
 - Sessions can be online or in person at an admin-managed branch. Admin manages branches and capacity. Confirm and document the capacity rule (recommended: maximum concurrent in-person sessions per branch; online sessions do not consume branch capacity) before implementing enforcement.
 - Admin alone releases a student back to the pool. A tutor can request release/reassignment from admin. Families have no accounts or self-service schedule in v1.
 

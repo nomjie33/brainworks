@@ -1,3 +1,4 @@
+import { lessonHours } from "@/domain/config";
 import { centerSettings } from "./center";
 import { mailReady, sendMessage } from "./mail";
 import { createHash } from "node:crypto";
@@ -85,7 +86,7 @@ export async function submit(raw: unknown) {
   const now = new Date();
   const config = await centerSettings().catch(() => null);
   if (!config) return failure(503, "UNAVAILABLE", "Center hours unavailable. Please retry.");
-  const plan = planSchedule(input, { now, config });
+  const plan = planSchedule(input, { now, config: lessonHours(config, input.deliveryMode) });
   if (!plan.ok)
     return failure(
       422,
