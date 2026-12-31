@@ -8,11 +8,12 @@ export type HealthReport = {
 };
 
 export function getAppVersion(): string {
-  return getEnv().VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev";
+  return process.env.STAGING_REVISION ?? getEnv().VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev";
 }
 
 export async function getHealth(): Promise<HealthReport> {
   const version = getAppVersion();
+  if (!process.env.DATABASE_URL) return { status: "error", db: "error", version };
   try {
     const dbOk = await pingDatabase();
     return { status: dbOk ? "ok" : "error", db: dbOk ? "ok" : "error", version };

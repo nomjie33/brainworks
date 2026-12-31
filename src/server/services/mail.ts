@@ -3,6 +3,7 @@ import { allowRecipient } from "./preview-mail";
 type Message = { to: string; subject: string; text: string; key?: string };
 const gmail = "brainworks.system@gmail.com";
 export function mailReady() {
+  if (process.env.MAIL_PROVIDER === "gmail-stage") return false;
   const {
     MAIL_PROVIDER,
     VERCEL_ENV,
@@ -21,6 +22,7 @@ export function mailReady() {
   return (!MAIL_PROVIDER || MAIL_PROVIDER === "resend") && Boolean(RESEND_API_KEY && EMAIL_FROM);
 }
 export async function sendMessage({ to, subject, text, key }: Message): Promise<string | null> {
+  if (process.env.MAIL_PROVIDER === "gmail-stage") return null;
   if (!mailReady() || !allowRecipient(to)) return null;
   if (process.env.MAIL_PROVIDER === "gmail-pilot") {
     // Keep the SMTP transport independent of Auth.js's unused optional v8 peer.

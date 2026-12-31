@@ -1,0 +1,16 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  FLAG_PUBLIC_ENROLLMENT = "false"
+  FLAG_ADMIN_PORTAL = "false"
+  FLAG_TUTOR_PORTAL = "false"
+  ENABLE_STAFF_EMAIL = "false"
+  ENABLE_ENROLLMENT_EMAIL = "false"
+  ENABLE_PAYMENT_EMAIL = "false"
+  ENABLE_ASSIGNMENT_EMAIL = "false"
+  NETLIFY_LIVE_MAIL = "false"
+  MAIL_PROVIDER = "gmail-stage"
+  AUTH_TRUST_HOST = "true"
