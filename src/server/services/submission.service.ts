@@ -19,8 +19,10 @@ const failure = (
 export async function withinLimit(ip: string) {
   const { UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: token } = process.env;
   if (!url || !token) throw Error("Limiter unavailable");
+  const site = process.env.NETLIFY === "true" ? process.env.SITE_ID : null;
+  if (site !== null && !site) throw Error("Missing rate limit namespace");
   const key =
-    "enroll:" +
+    (site ? "brainworks:" + site + ":enroll:" : "enroll:") +
     createHash("sha256").update(ip).digest("hex") +
     ":" +
     Math.floor(Date.now() / 60000);

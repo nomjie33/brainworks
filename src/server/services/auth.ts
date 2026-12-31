@@ -3,6 +3,7 @@ import NextAuth from "next-auth";
 import Resend from "next-auth/providers/resend";
 import { after } from "next/server";
 import { headers } from "next/headers";
+import { clientAddress } from "./client-address";
 import { staffAdapter, staffByEmail, allowLogin } from "@/server/repositories/auth.repository";
 import { getEnv } from "@/lib/env";
 import { allowRecipient, mailSubject } from "./preview-mail";
@@ -56,9 +57,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async signIn({ email, user }) {
       if (!user.email) return false;
       if (email?.verificationRequest) {
-        const ip = process.env.VERCEL
-          ? ((await headers()).get("x-vercel-forwarded-for")?.split(",")[0] ?? "unknown")
-          : "local";
+        const ip = clientAddress(await headers());
         if (!(await allowLogin(ip, user.email))) return "/login/sent";
         return true;
       }
