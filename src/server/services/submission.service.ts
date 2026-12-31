@@ -52,7 +52,11 @@ async function verify(token: string) {
   });
   if (!res.ok) throw Error("Challenge unavailable");
   const data = await res.json();
-  return data.success === true && data.action === "enroll";
+  return (
+    data.success === true &&
+    data.action === "enroll" &&
+    data.hostname === "brainworks-8tm8.netlify.app"
+  );
 }
 async function receipt(id: string, to: string, text: string) {
   let providerId = null;

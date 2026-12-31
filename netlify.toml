@@ -1,5 +1,5 @@
 [build]
-  command = "npm run build"
+  command = "node scripts/fixture-sql.mjs && npm run build"
   publish = ".next"
 
 [build.environment]
