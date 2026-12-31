@@ -12,6 +12,7 @@ vi.mock("@/server/repositories/health.repository", () => ({
 vi.mock("@/lib/env", () => ({ getEnv: () => ({ VERCEL_GIT_COMMIT_SHA: "abcd123" }) }));
 
 it("returns 503 without logging the database exception", async () => {
+  vi.stubEnv("DATABASE_URL", "postgresql://localhost/fixture");
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
     const response = await GET();
@@ -21,6 +22,7 @@ it("returns 503 without logging the database exception", async () => {
     expect(log).toHaveBeenCalledTimes(1);
   } finally {
     log.mockRestore();
+    vi.unstubAllEnvs();
   }
 });
 

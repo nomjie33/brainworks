@@ -20,7 +20,7 @@ export async function withinLimit(ip: string) {
   const { UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: token } = process.env;
   if (!url || !token) throw Error("Limiter unavailable");
   const key =
-    "enroll:" +
+    "brainworks:qc-stage:enroll:" +
     createHash("sha256").update(ip).digest("hex") +
     ":" +
     Math.floor(Date.now() / 60000);
