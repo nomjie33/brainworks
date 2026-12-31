@@ -1,4 +1,5 @@
 import { getEnv } from "@/lib/env";
+import { clientAddress } from "@/server/services/client-address";
 import { submit, withinLimit } from "@/server/services/submission.service";
 export async function POST(request: Request) {
   const error = (status: number, code: string, message: string) =>
@@ -7,9 +8,7 @@ export async function POST(request: Request) {
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
     return error(415, "INVALID_FORMAT", "Send JSON.");
   try {
-    const ip = process.env.VERCEL
-      ? (request.headers.get("x-vercel-forwarded-for")?.split(",")[0] ?? "unknown")
-      : "local";
+    const ip = clientAddress(request.headers);
     if (!(await withinLimit(ip)))
       return error(429, "RATE_LIMIT", "Please wait a minute before retrying.");
     const bytes = await request.text();
