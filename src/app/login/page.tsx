@@ -2,6 +2,7 @@ import { signIn } from "@/server/services/auth";
 import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 import { z } from "zod";
+import { prepareLogin, testRole } from "@/server/services/login-drill";
 export default function Login() {
   return (
     <main className="grid min-h-screen place-items-center bg-gradient-to-br from-blue-200 to-slate-50 p-5 text-slate-900">
@@ -10,7 +11,8 @@ export default function Login() {
         action={async (form) => {
           "use server";
           const email = z.email().max(254).safeParse(form.get("email"));
-          if (email.success) {
+          if (email.success && testRole(email.data)) {
+            await prepareLogin();
             try {
               await signIn("resend", { email: email.data, redirectTo: "/staff" });
             } catch (e) {
@@ -27,7 +29,7 @@ export default function Login() {
           <h1 className="mt-4 text-3xl">Staff sign in</h1>
         </div>
         <label className="block">
-          Work email
+          Synthetic staff address
           <input
             type="email"
             required
