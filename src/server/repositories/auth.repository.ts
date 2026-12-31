@@ -7,19 +7,15 @@ const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 const fields = 'id,name,email,role,email_verified AS "emailVerified"';
 export async function activeStaff(id: string): Promise<Staff | null> {
   return (
-    (
-      await getPool().query<Staff>(
-        "SELECT " + fields + " FROM bw027_login.staff WHERE active AND id=$1",
-        [id],
-      )
-    ).rows[0] ?? null
+    (await getPool().query<Staff>("SELECT " + fields + " FROM staff WHERE active AND id=$1", [id]))
+      .rows[0] ?? null
   );
 }
 export async function staffByEmail(email: string): Promise<Staff | null> {
   return (
     (
       await getPool().query<Staff>(
-        "SELECT " + fields + " FROM bw027_login.staff WHERE active AND lower(email)=lower($1)",
+        "SELECT " + fields + " FROM staff WHERE active AND lower(email)=lower($1)",
         [email],
       )
     ).rows[0] ?? null
@@ -27,20 +23,16 @@ export async function staffByEmail(email: string): Promise<Staff | null> {
 }
 export async function ownsEnrollment(id: string, tutor: string) {
   return (
-    (
-      await getPool().query("SELECT 1 FROM bw027_login.enrollments WHERE id=$1 AND tutor_id=$2", [
-        id,
-        tutor,
-      ])
-    ).rowCount === 1
+    (await getPool().query("SELECT 1 FROM enrollments WHERE id=$1 AND tutor_id=$2", [id, tutor]))
+      .rowCount === 1
   );
 }
 export async function allowLogin(ip: string, email: string) {
   const db = getPool();
-  await db.query("DELETE FROM bw027_login.login_limits WHERE expires<=now()");
-  await db.query("DELETE FROM bw027_login.login_tokens WHERE expires<=now()");
+  await db.query("DELETE FROM login_limits WHERE expires<=now()");
+  await db.query("DELETE FROM login_tokens WHERE expires<=now()");
   const result = await db.query<{ bucket: string; hits: number }>(
-    `INSERT INTO bw027_login.login_limits(bucket,hits,expires) VALUES ($1,1,now()+interval '15 minutes'),($2,1,now()+interval '15 minutes')
+    `INSERT INTO login_limits(bucket,hits,expires) VALUES ($1,1,now()+interval '15 minutes'),($2,1,now()+interval '15 minutes')
  ON CONFLICT(bucket) DO UPDATE SET hits=login_limits.hits+1 RETURNING bucket,hits`,
     ["ip:" + digest(ip), "email:" + digest(email.toLowerCase())],
   );
@@ -55,7 +47,7 @@ export const staffAdapter = {
   async updateUser({ id, emailVerified }) {
     const user = (
       await getPool().query<Staff>(
-        "UPDATE bw027_login.staff SET email_verified=$2 WHERE active AND id=$1 RETURNING " + fields,
+        "UPDATE staff SET email_verified=$2 WHERE active AND id=$1 RETURNING " + fields,
         [id, emailVerified],
       )
     ).rows[0];
@@ -64,7 +56,7 @@ export const staffAdapter = {
   },
   async createVerificationToken({ identifier, token, expires }) {
     await getPool().query(
-      "INSERT INTO bw027_login.login_tokens(identifier,token,expires,staff_id) SELECT $1,$2,$3,id FROM bw027_login.staff WHERE active AND lower(email)=lower($1)",
+      "INSERT INTO login_tokens(identifier,token,expires,staff_id) SELECT $1,$2,$3,id FROM staff WHERE active AND lower(email)=lower($1)",
       [identifier, token, expires],
     );
     return { identifier, token, expires };
@@ -73,7 +65,7 @@ export const staffAdapter = {
     return (
       (
         await getPool().query<{ identifier: string; token: string; expires: Date }>(
-          `DELETE FROM bw027_login.login_tokens t USING bw027_login.staff s WHERE t.token=$1 AND t.identifier=$2 AND t.expires>now() AND s.id=t.staff_id AND s.active AND lower(s.email)=lower(t.identifier) RETURNING t.identifier,t.token,t.expires`,
+          `DELETE FROM login_tokens t USING staff s WHERE t.token=$1 AND t.identifier=$2 AND t.expires>now() AND s.id=t.staff_id AND s.active AND lower(s.email)=lower(t.identifier) RETURNING t.identifier,t.token,t.expires`,
           [token, identifier],
         )
       ).rows[0] ?? null
@@ -81,7 +73,7 @@ export const staffAdapter = {
   },
   async createSession(session) {
     const result = await getPool().query(
-      "INSERT INTO bw027_login.staff_sessions(digest,staff_id,expires) SELECT $1,id,$3 FROM bw027_login.staff WHERE id=$2 AND active",
+      "INSERT INTO staff_sessions(digest,staff_id,expires) SELECT $1,id,$3 FROM staff WHERE id=$2 AND active",
       [digest(session.sessionToken), session.userId, session.expires],
     );
     if (!result.rowCount) throw Error("Access denied");
@@ -92,7 +84,7 @@ export const staffAdapter = {
       await getPool().query<Staff & { expires: Date }>(
         "SELECT " +
           fields +
-          ",expires FROM bw027_login.staff JOIN bw027_login.staff_sessions ON id=staff_id WHERE digest=$1 AND active AND expires>now()",
+          ",expires FROM staff JOIN staff_sessions ON id=staff_id WHERE digest=$1 AND active AND expires>now()",
         [digest(sessionToken)],
       )
     ).rows[0];
@@ -104,8 +96,6 @@ export const staffAdapter = {
     return null;
   }, // absolute expiry
   async deleteSession(token) {
-    await getPool().query("DELETE FROM bw027_login.staff_sessions WHERE digest=$1", [
-      digest(token),
-    ]);
+    await getPool().query("DELETE FROM staff_sessions WHERE digest=$1", [digest(token)]);
   },
 } satisfies Adapter;

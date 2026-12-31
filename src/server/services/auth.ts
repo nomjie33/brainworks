@@ -1,14 +1,14 @@
-import { sendLink, testRole } from "./login-drill";
+import { mailReady, sendMessage } from "./mail";
 import NextAuth from "next-auth";
 import Resend from "next-auth/providers/resend";
 import { after } from "next/server";
 import { headers } from "next/headers";
 import { staffAdapter, staffByEmail, allowLogin } from "@/server/repositories/auth.repository";
-
+import { getEnv } from "@/lib/env";
+import { allowRecipient, mailSubject } from "./preview-mail";
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: staffAdapter,
-  trustHost: true,
-  session: { strategy: "database", maxAge: 900, updateAge: 900 },
+  session: { strategy: "database", maxAge: 8 * 3600, updateAge: 8 * 3600 },
   pages: { signIn: "/login", verifyRequest: "/login/sent", error: "/login/error" },
   logger: {
     error() {
@@ -25,7 +25,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async sendVerificationRequest({ identifier, url }) {
         after(async () => {
           try {
-            if (await staffByEmail(identifier)) await sendLink(identifier, url);
+            const origin = process.env.AUTH_URL;
+            if (
+              !origin ||
+              new URL(url).origin !== new URL(origin).origin ||
+              !mailReady() ||
+              !allowRecipient(identifier) ||
+              process.env.ENABLE_STAFF_EMAIL !== "true"
+            )
+              return;
+            if (!(await staffByEmail(identifier))) return;
+            if (
+              !(await sendMessage({
+                to: identifier,
+                subject: mailSubject("Brainworks staff sign-in"),
+                text:
+                  "Use this link within 15 minutes to sign in to Brainworks. If you did not request it, ignore this email.\n\n" +
+                  url,
+              }))
+            )
+              throw Error();
           } catch {
             console.error("Staff email delivery failed");
           }
@@ -45,7 +64,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       const staff = await staffByEmail(user.email);
       if (!staff) return false;
-      return staff.role === testRole(user.email);
+      return staff.role === "ADMIN" ? getEnv().FLAG_ADMIN_PORTAL : getEnv().FLAG_TUTOR_PORTAL;
     },
     session({ session, user }) {
       return {
