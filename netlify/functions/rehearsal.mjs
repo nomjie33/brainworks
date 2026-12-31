@@ -1,11 +1,12 @@
 import pg from "pg";
 import smtp from "brainworks-smtp";
 import { runDrill } from "../../scripts/hosted-drill.mjs";
+import { restoreCheck } from "../../scripts/restore-check.mjs";
 
 // Short, date-limited rehearsal. Remove this function after the recovery check.
-export const config = { schedule: "0-29 11 30 12 *" };
+export const config = { schedule: "0-39 4 31 12 *" };
 export default async function rehearsal() {
-  if (Date.now() >= Date.parse("2026-12-30T11:30:00Z")) return;
+  if (Date.now() >= Date.parse("2026-12-31T04:40:00Z")) return;
   const { DATABASE_URL, URL: site, BW_DRILL_INBOX, BW_DRILL_GMAIL_PASSWORD } = process.env;
   if (
     site !== "https://brainworks-8tm8.netlify.app" ||
@@ -20,6 +21,15 @@ export default async function rehearsal() {
     await db.connect();
     const identity = await db.query("SELECT current_setting('neon.branch_id') AS id");
     if (!identity.rows[0]?.id || identity.rows[0].id === "br-old-dust-b49a5jzj") throw new Error();
+    await db.query(
+      "CREATE TABLE IF NOT EXISTS bw027_drill.full_restore(id int primary key, report jsonb not null)",
+    );
+    if (!(await db.query("SELECT 1 FROM bw027_drill.full_restore WHERE id=1")).rowCount) {
+      const report = await restoreCheck(db);
+      await db.query("INSERT INTO bw027_drill.full_restore VALUES(1,$1) ON CONFLICT DO NOTHING", [
+        report,
+      ]);
+    }
     const send = async (kind, to) => {
       const user = "brainworks.system@gmail.com";
       const transport = smtp.createTransport({

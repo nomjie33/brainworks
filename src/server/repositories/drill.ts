@@ -7,6 +7,7 @@ export async function rehearsalStatus(): Promise<string> {
       rows: [record],
     } = await getPool().query(`
       SELECT runs,finished IS NOT NULL AS verified,
+        (SELECT report FROM bw027_drill.full_restore WHERE id=1) AS report,
         round(extract(epoch from finished-started))::int AS seconds,
         (SELECT count(*) FROM bw027_drill.notices WHERE state='accepted') AS accepted,
         (SELECT count(*) FROM bw027_drill.notices) AS claimed
@@ -23,7 +24,18 @@ export async function rehearsalStatus(): Promise<string> {
       record.accepted +
       "/" +
       record.claimed +
-      " messages accepted"
+      " messages accepted" +
+      (record.report
+        ? " · " +
+          record.report.tables +
+          " tables, " +
+          record.report.rows +
+          " fixture rows, " +
+          record.report.balances +
+          " balances verified in " +
+          record.report.elapsed +
+          " ms"
+        : "")
     );
   } catch {
     return "Rehearsal results unavailable";

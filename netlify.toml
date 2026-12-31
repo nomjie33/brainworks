@@ -5,3 +5,6 @@
 [build.environment]
   NODE_VERSION = "22"
   BRAINWORKS_NETLIFY_TEST = "true"
+
+[functions.rehearsal]
+  included_files = ["db/migrations/*.sql", "db/seed.sql"]
