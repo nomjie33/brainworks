@@ -1,8 +1,13 @@
 import { isIP } from "node:net";
 
+// Netlify exposes SITE_ID to functions, while NETLIFY is a build variable.
+export function onNetlify() {
+  return Boolean(process.env.SITE_ID) || process.env.NETLIFY === "true";
+}
+
 // Only use the address supplied by the current hosting platform.
 export function clientAddress(headers: Pick<Headers, "get">) {
-  const netlify = process.env.NETLIFY === "true";
+  const netlify = onNetlify();
   if (!netlify && !process.env.VERCEL) return "local";
   const raw = netlify
     ? headers.get("x-nf-client-connection-ip")

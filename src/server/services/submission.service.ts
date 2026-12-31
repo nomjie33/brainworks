@@ -1,4 +1,5 @@
 import { lessonHours } from "@/domain/config";
+import { onNetlify } from "./client-address";
 import { centerSettings } from "./center";
 import { mailReady, sendMessage } from "./mail";
 import { createHash } from "node:crypto";
@@ -19,7 +20,7 @@ const failure = (
 export async function withinLimit(ip: string) {
   const { UPSTASH_REDIS_REST_URL: url, UPSTASH_REDIS_REST_TOKEN: token } = process.env;
   if (!url || !token) throw Error("Limiter unavailable");
-  const site = process.env.NETLIFY === "true" ? process.env.SITE_ID : null;
+  const site = onNetlify() ? process.env.SITE_ID : null;
   if (site !== null && !site) throw Error("Missing rate limit namespace");
   const key =
     (site ? "brainworks:" + site + ":enroll:" : "enroll:") +

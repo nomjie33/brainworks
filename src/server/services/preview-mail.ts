@@ -1,7 +1,9 @@
+import { onNetlify } from "./client-address";
+
 export function testDelivery() {
   return (
     process.env.VERCEL_ENV === "preview" ||
-    (process.env.NETLIFY === "true" &&
+    (onNetlify() &&
       (process.env.CONTEXT !== "production" || process.env.NETLIFY_LIVE_MAIL !== "true"))
   );
 }
